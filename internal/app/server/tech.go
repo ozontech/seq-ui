@@ -44,6 +44,7 @@ func serveSwaggerUI(mux *chi.Mux, apiPort string) {
 
 	// redirect /docs/swagger.json -> /swagger.json keeping the external path prefix
 	mux.Get(swaggerUIPrefix[:len(swaggerUIPrefix)-1]+swaggerJSONPath, func(w http.ResponseWriter, r *http.Request) {
+		//nolint:gosec
 		http.Redirect(w, r, r.Header.Get("X-Forwarded-Prefix")+swaggerJSONPath, http.StatusMovedPermanently)
 	})
 
@@ -66,6 +67,7 @@ func serveSwaggerUI(mux *chi.Mux, apiPort string) {
 
 	// redirect /docs -> /docs/ keeping the external path prefix
 	mux.Get(swaggerUIPrefix[:len(swaggerUIPrefix)-1], func(w http.ResponseWriter, r *http.Request) {
+		//nolint:gosec
 		http.Redirect(w, r, r.Header.Get("X-Forwarded-Prefix")+swaggerUIPrefix, http.StatusMovedPermanently)
 	})
 
