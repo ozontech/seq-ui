@@ -9,6 +9,7 @@ import (
 	"github.com/ozontech/seq-ui/internal/api/httputil"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/types"
 	mock_asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches/mock"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
@@ -203,6 +204,51 @@ func TestServeExportAsyncSearch(t *testing.T) {
 				Handler: api.serveExportAsyncSearch,
 				WantErr: tt.wantErr,
 				NoResp:  true,
+			})
+		})
+	}
+}
+
+func TestServeExportAsyncSearchErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "invalid request", err: types.NewErrInvalidRequestField("resources"), wantStatus: http.StatusBadRequest},
+		{name: "unauthenticated", err: types.ErrUnauthenticated, wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", err: types.NewErrPermissionDenied("export"), wantStatus: http.StatusForbidden},
+		{name: "internal error", err: errSomethingWrong, wantStatus: http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			svcMock := mock_asyncsearches.NewMockService(ctrl)
+			svcMock.EXPECT().
+				ExportAsyncSearch(gomock.Any(), gomock.Any(), gomock.Any()).
+				Return(tt.err)
+
+			api := setupTestAPI(test.APITestData{
+				Cfg: config.SeqAPI{Options: config.SeqAPIOptions{
+					Limits: config.SeqAPILimits{
+						MaxExportLimit:            100,
+						MaxParallelExportRequests: 1,
+					},
+				}},
+				Mocks: test.Mocks{AsyncSearchesSvc: svcMock},
+			})
+			httputil.DoTestHTTPEx(t, httputil.TestDataHTTPEx[exportAsyncSearchRequest, struct{}]{
+				Method: http.MethodPost,
+				Target: "/seqapi/v1/async_search/export",
+				Req: exportAsyncSearchRequest{
+					SearchID: testSearchID,
+					Limit:    1,
+				},
+				Handler:    api.serveExportAsyncSearch,
+				NoResp:     true,
+				WantErr:    true,
+				WantStatus: tt.wantStatus,
 			})
 		})
 	}

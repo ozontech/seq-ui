@@ -95,6 +95,15 @@ import (
 //       sharded:
 //       dial_timeout:
 //       read_timeout:
+//   pdp:
+//     enabled:
+//     addr:
+//     timeout:
+//     object_type:
+//     resource_field:
+//     cache:
+//       id:
+//       ttl:
 // handlers:
 //   seq_api:
 //     options:
@@ -452,6 +461,16 @@ type CHClient struct {
 type Clients struct {
 	SeqDB      map[string]*SeqDBClient `yaml:"seq_db"`
 	ClickHouse map[string]*CHClient    `yaml:"clickhouse,omitempty"`
+	PDP        *PDPClient              `yaml:"pdp,omitempty"`
+}
+
+type PDPClient struct {
+	Enabled       bool          `yaml:"enabled,omitempty"`
+	Addr          string        `yaml:"addr,omitempty"`
+	Timeout       time.Duration `yaml:"timeout,omitempty"`
+	ObjectType    string        `yaml:"object_type,omitempty"`
+	ResourceField string        `yaml:"resource_field,omitempty"`
+	Cache         *HandlerCache `yaml:"cache,omitempty"`
 }
 
 type Handlers struct {

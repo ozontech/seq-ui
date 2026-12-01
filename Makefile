@@ -98,6 +98,7 @@ deps: .protoc-plugins .install-tools
 SEQPROXY_MOCK_INTERFACES = SeqProxyApiClient,SeqProxyApiServer,UnsafeSeqProxyApiServer
 SEQPROXY_MOCK_CLIENT_STREAMS = SeqProxyApi_FetchClient,SeqProxyApi_ExportClient,SeqProxyApi_ExportAsyncSearchClient
 SEQPROXY_MOCK_SERVER_STREAMS = SeqProxyApi_FetchServer,SeqProxyApi_ExportServer,SeqProxyApi_ExportAsyncSearchServer
+PDP_MOCK_INTERFACES = AccessPolicyServiceClient,AccessPolicyServiceServer,UnsafeAccessPolicyServiceServer
 
 .PHONY: mock
 mock:
@@ -122,10 +123,18 @@ mock:
 		-source=internal/pkg/client/seqdb/client.go \
 		-destination=internal/pkg/client/seqdb/mock/client.go
 	PATH="$(LOCAL_BIN):$(PATH)" mockgen \
+		-source=internal/pkg/client/pdp/client.go \
+		-destination=internal/pkg/client/pdp/mock/client.go
+	PATH="$(LOCAL_BIN):$(PATH)" mockgen \
         -destination=internal/pkg/client/seqdb/seqproxyapi/v1/mock/seq_proxy_api_grpc.pb.go \
         -package=mock_seqproxyapi \
         github.com/ozontech/seq-ui/internal/pkg/client/seqdb/seqproxyapi/v1 \
         $(SEQPROXY_MOCK_INTERFACES),$(SEQPROXY_MOCK_SERVER_STREAMS),$(SEQPROXY_MOCK_CLIENT_STREAMS)
+	PATH="$(LOCAL_BIN):$(PATH)" mockgen \
+		-destination=internal/pkg/client/pdp/pdpapi/v1/mock/access_policy_api_grpc.pb.go \
+		-package=mock_pdpapi \
+		github.com/ozontech/seq-ui/internal/pkg/client/pdp/pdpapi/v1 \
+		$(PDP_MOCK_INTERFACES)
 	PATH="$(LOCAL_BIN):$(PATH)" mockgen \
 		-source=internal/pkg/cache/cache.go \
 		-destination=internal/pkg/cache/mock/cache.go
@@ -166,6 +175,11 @@ protoc:
     	--go_out=internal/pkg/client/seqdb/seqproxyapi --go_opt=paths=source_relative \
     	--go-grpc_out=internal/pkg/client/seqdb/seqproxyapi --go-grpc_opt=paths=source_relative,require_unimplemented_servers=false \
     	$(shell find internal/pkg/client/seqdb/seqproxyapi -name '*.proto')
+	PATH="$(LOCAL_BIN):$(PATH)" protoc \
+		-I internal/pkg/client/pdp/pdpapi \
+		--go_out=internal/pkg/client/pdp/pdpapi --go_opt=paths=source_relative \
+		--go-grpc_out=internal/pkg/client/pdp/pdpapi --go-grpc_opt=paths=source_relative,require_unimplemented_servers=false \
+		$(shell find internal/pkg/client/pdp/pdpapi -name '*.proto')
 
 .PHONY: swagger
 swagger:

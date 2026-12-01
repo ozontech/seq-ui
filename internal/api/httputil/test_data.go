@@ -49,6 +49,9 @@ type TestDataHTTPEx[Treq, Tresp any] struct {
 	Want    Tresp
 	NoResp  bool
 	WantErr bool
+
+	// WantStatus optionally checks the exact HTTP status code.
+	WantStatus int
 }
 
 func DoTestHTTPEx[Treq, Tresp any](t *testing.T, data TestDataHTTPEx[Treq, Tresp]) {
@@ -65,7 +68,11 @@ func DoTestHTTPEx[Treq, Tresp any](t *testing.T, data TestDataHTTPEx[Treq, Tresp
 		_ = resp.Body.Close()
 	}()
 
-	require.Equal(t, data.WantErr, resp.StatusCode != http.StatusOK)
+	if data.WantStatus != 0 {
+		require.Equal(t, data.WantStatus, resp.StatusCode)
+	} else {
+		require.Equal(t, data.WantErr, resp.StatusCode != http.StatusOK)
+	}
 	if data.WantErr || data.NoResp {
 		return
 	}

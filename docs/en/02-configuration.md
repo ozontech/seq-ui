@@ -375,6 +375,7 @@ clients:
   max_retry_backoff:
   grpc_keepalive_params:
   seq_db:
+  pdp:
 ```
 
 **`seq_db_addrs`** *`[]string`* *`required`*
@@ -500,6 +501,50 @@ List of SeqDB client configurations.
 + **`grpc_keepalive_params`** *`GRPCKeepaliveParams`* *`optional`*
 
   If gRPC keepalive params are not set, no keepalive params are applied to gRPC client.
+
+**`pdp`** *`PDPClient`* *`optional`*
+
+Configuration of the PDP (Policy Decision Point) client used to authorize access to logs. When enabled, all log-reading operations are restricted to the resources accessible to the current user, and background results (async searches, mass exports) reflect the resources allowed at creation time. Requires [auth](#auth) to be configured.
+
+`PDPClient` fields:
+
++ **`enabled`** *`bool`* *`default=false`*
+
+  Enables PDP authorization. When `false`, requests are not restricted by the PDP.
+
++ **`addr`** *`string`* *`required if enabled`*
+
+  Address of the PDP gRPC server.
+
++ **`timeout`** *`string`* *`default="5s"`*
+
+  Timeout for requests made by the client.
+
+  > The value must be passed in the duration format: `<number>(ms|s|m|h)`.
+
++ **`object_type`** *`string`* *`default="database"`*
+
+  Object type requested from the PDP.
+
++ **`resource_field`** *`string`* *`default="database"`*
+
+  Event field that stores the resource name. Used for per-event access checks.
+
++ **`cache`** *`HandlerCache`* *`optional`*
+
+  Cache for PDP responses. If not set, PDP responses are not cached.
+
+`HandlerCache` fields:
+
++ **`id`** *`string`* *`required`*
+
+  Cache identifier from the `cache` configuration section.
+
++ **`ttl`** *`string`* *`default="1m"`*
+
+  TTL for cached PDP responses. Limits the maximum delay of permission revocation.
+
+  > The value must be passed in the duration format: `<number>(ms|s|m|h)`.
 
 ## Handlers
 

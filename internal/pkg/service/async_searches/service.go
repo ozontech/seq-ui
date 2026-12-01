@@ -9,12 +9,14 @@ import (
 
 	"github.com/cenkalti/backoff/v4"
 	"go.uber.org/zap"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/repository"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	"github.com/ozontech/seq-ui/internal/pkg/service/profiles"
 	"github.com/ozontech/seq-ui/logger"
 	"github.com/ozontech/seq-ui/metric"
@@ -41,8 +43,9 @@ type service struct {
 	repo  repository.AsyncSearches
 	seqDB seqdb.Client
 
-	cfg *config.AsyncSearchOptions
-	env string
+	policy *accesspolicy.Service
+	cfg    *config.AsyncSearchOptions
+	env    string
 }
 
 func New(
@@ -50,14 +53,15 @@ func New(
 	cfg *config.AsyncSearch,
 	repo repository.AsyncSearches,
 	seqDBClients map[string]seqdb.Client,
+	policy *accesspolicy.Service,
 ) map[string]Service {
 	serviceByEnv := make(map[string]Service, max(1, len(cfg.Envs)))
 	if len(cfg.Envs) > 0 {
 		for envName, envOptions := range cfg.Envs {
-			serviceByEnv[envName] = newService(ctx, repo, seqDBClients, envOptions, envName)
+			serviceByEnv[envName] = newService(ctx, repo, seqDBClients, policy, envOptions, envName)
 		}
 	} else {
-		serviceByEnv[""] = newService(ctx, repo, seqDBClients, &cfg.Options, "")
+		serviceByEnv[""] = newService(ctx, repo, seqDBClients, policy, &cfg.Options, "")
 	}
 
 	return serviceByEnv
@@ -67,14 +71,17 @@ func newService(
 	ctx context.Context,
 	repo repository.AsyncSearches,
 	seqDBClients map[string]seqdb.Client,
+	policy *accesspolicy.Service,
 	cfg *config.AsyncSearchOptions,
 	env string,
 ) Service {
 	s := &service{
 		repo:  repo,
 		seqDB: seqDBClients[cfg.SeqDBID],
-		cfg:   cfg,
-		env:   env,
+
+		policy: policy,
+		cfg:    cfg,
+		env:    env,
 	}
 
 	go s.deleteExpiredAsyncSearches(ctx)
@@ -91,6 +98,17 @@ func (s *service) StartAsyncSearch(ctx context.Context, req *seqapi.StartAsyncSe
 	if utf8.RuneCountInString(req.Query) > s.cfg.ListQueryLengthLimit {
 		metric.AsyncSearchQueryTooLong.Inc()
 	}
+
+	effectiveQuery, resources, err := s.policy.AuthorizeQuery(ctx, req.GetQuery(), req.GetResources())
+	if err != nil {
+		return nil, err
+	}
+
+	if effectiveQuery != req.GetQuery() {
+		req = proto.Clone(req).(*seqapi.StartAsyncSearchRequest)
+		req.Query = effectiveQuery
+	}
+
 	resp, err := s.seqDB.StartAsyncSearch(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start async search: %w", err)
@@ -102,8 +120,9 @@ func (s *service) StartAsyncSearch(ctx context.Context, req *seqapi.StartAsyncSe
 			SearchID:  resp.SearchId,
 			OwnerID:   ownerID,
 			ExpiresAt: time.Now().Add(req.Retention.AsDuration()),
-			Meta:      req.Meta,
+			Meta:      req.GetMeta(),
 			Env:       s.env,
+			Resources: resources,
 		})
 	}, backoff.NewExponentialBackOff(
 		backoff.WithInitialInterval(backoffInitialInterval),
@@ -191,6 +210,10 @@ func (s *service) FetchAsyncSearchResult(ctx context.Context, req *seqapi.FetchA
 		return nil, fmt.Errorf("failed to get async search by id: %w", err)
 	}
 
+	if err := s.policy.AuthorizeResources(ctx, searchInfo.Resources); err != nil {
+		return nil, err
+	}
+
 	resp, err := s.seqDB.FetchAsyncSearchResult(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch search result: %w", err)
@@ -202,6 +225,18 @@ func (s *service) FetchAsyncSearchResult(ctx context.Context, req *seqapi.FetchA
 }
 
 func (s *service) ExportAsyncSearch(ctx context.Context, req *seqapi.ExportAsyncSearchRequest, cw *httputil.ChunkedWriter) error {
+	searchInfo, err := s.repo.GetAsyncSearchById(ctx, types.GetAsyncSearchByIdRequest{
+		SearchID: req.GetSearchId(),
+		Env:      s.env,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to get async search by id: %w", err)
+	}
+
+	if err := s.policy.AuthorizeResources(ctx, searchInfo.Resources); err != nil {
+		return err
+	}
+
 	if err := s.seqDB.ExportAsyncSearch(ctx, req, cw); err != nil {
 		return fmt.Errorf("failed to export async search: %w", err)
 	}
@@ -219,7 +254,8 @@ func (s *service) GetAsyncSearchesList(ctx context.Context, req *seqapi.GetAsync
 
 	ownerNameByID := make(map[string]string, len(searches))
 	searchIDs := make([]string, 0, len(searches))
-	for _, search := range searches {
+	for i := range searches {
+		search := &searches[i]
 		ownerNameByID[search.SearchID] = search.OwnerName
 		searchIDs = append(searchIDs, search.SearchID)
 	}

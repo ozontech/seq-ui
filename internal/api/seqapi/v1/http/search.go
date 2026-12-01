@@ -122,7 +122,7 @@ func (a *API) serveSearch(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := params.client.Search(ctx, httpReq.toProto())
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -170,9 +170,10 @@ type searchRequest struct {
 	Histogram    struct {
 		Interval string `json:"interval"`
 	} `json:"histogram"`
-	Order      order  `json:"order" default:"desc"`
-	OffsetID   string `json:"offset_id"`
-	Downsample uint32 `json:"downsample"`
+	Order      order    `json:"order" default:"desc"`
+	OffsetID   string   `json:"offset_id"`
+	Downsample uint32   `json:"downsample"`
+	Resources  []string `json:"resources,omitempty"`
 } //	@name	seqapi.v1.SearchRequest
 
 func (r searchRequest) toProto() *seqapi.SearchRequest {
@@ -187,6 +188,7 @@ func (r searchRequest) toProto() *seqapi.SearchRequest {
 		Downsample:   r.Downsample,
 		Aggregations: r.Aggregations.toProto(),
 		Order:        r.Order.toProto(),
+		Resources:    r.Resources,
 	}
 	if r.Histogram.Interval != "" {
 		req.Histogram = &seqapi.SearchRequest_Histogram{

@@ -6,10 +6,11 @@ import (
 )
 
 type StartExportRequest struct {
-	Query string
-	From  time.Time
-	To    time.Time
-	Name  string
+	Query     string
+	Resources []string
+	From      time.Time
+	To        time.Time
+	Name      string
 }
 
 type StartExportResponse struct {
@@ -65,6 +66,7 @@ type ExportInfo struct {
 	From       time.Time
 	To         time.Time
 	Query      string
+	Resources  []string
 	BatchSize  uint64
 	PartLength time.Duration
 }

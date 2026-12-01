@@ -9,14 +9,22 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	handlercache "github.com/ozontech/seq-ui/internal/api/seqapi/v1/handler_cache"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/types"
+	"github.com/ozontech/seq-ui/internal/pkg/cache"
 	mock_cache "github.com/ozontech/seq-ui/internal/pkg/cache/mock"
+	mock_pdp "github.com/ozontech/seq-ui/internal/pkg/client/pdp/mock"
+	pdpapi "github.com/ozontech/seq-ui/internal/pkg/client/pdp/pdpapi/v1"
 	mock_seqdb "github.com/ozontech/seq-ui/internal/pkg/client/seqdb/mock"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
 
@@ -421,4 +429,69 @@ func TestGetEventWithMasking(t *testing.T) {
 			require.True(t, proto.Equal(curEData.wantResp, resp))
 		})
 	}
+}
+
+func TestGetEventWithPolicy(t *testing.T) {
+	event := test.MakeEvent("policy-event", 1, testTimestamp)
+	event.Data["database"] = `"db1"`
+	eventJSON, _ := proto.Marshal(event)
+	req := &seqapi.GetEventRequest{Id: event.Id}
+
+	t.Run("cached event is denied", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		cacheMock := mock_cache.NewMockCache(ctrl)
+		cacheMock.EXPECT().Get(gomock.Any(), "seqapi_event_"+event.Id).
+			Return(string(eventJSON), nil).Times(1)
+
+		pdpClient := mock_pdp.NewMockClient(ctrl)
+		pdpClient.EXPECT().CheckAccess(gomock.Any(), "john", "database", "db1").
+			Return(&pdpapi.CheckAccessResponse{Allowed: false}, nil).Times(1)
+
+		s := setupTestAPI(test.APITestData{})
+		s.policySvc = accesspolicy.New(pdpClient, "database", "database")
+		configureEventCache(t, s, cacheMock)
+
+		ctx := types.SetUserKey(context.Background(), "john")
+		_, err := s.GetEvent(ctx, req)
+		require.Error(t, err)
+		require.Equal(t, codes.PermissionDenied, status.Code(err))
+	})
+
+	t.Run("denied event is not cached", func(t *testing.T) {
+		ctrl := gomock.NewController(t)
+		cacheMock := mock_cache.NewMockCache(ctrl)
+		cacheMock.EXPECT().Get(gomock.Any(), "seqapi_event_"+event.Id).
+			Return("", cache.ErrNotFound).Times(1)
+
+		seqDB := mock_seqdb.NewMockClient(ctrl)
+		seqDB.EXPECT().GetEvent(gomock.Any(), proto.Clone(req)).
+			Return(&seqapi.GetEventResponse{Event: event}, nil).Times(1)
+
+		pdpClient := mock_pdp.NewMockClient(ctrl)
+		pdpClient.EXPECT().CheckAccess(gomock.Any(), "john", "database", "db1").
+			Return(&pdpapi.CheckAccessResponse{Allowed: false}, nil).Times(1)
+
+		seqData := test.APITestData{}
+		seqData.Mocks.SeqDB = seqDB
+		s := setupTestAPI(seqData)
+		s.policySvc = accesspolicy.New(pdpClient, "database", "database")
+		configureEventCache(t, s, cacheMock)
+
+		ctx := types.SetUserKey(context.Background(), "john")
+		_, err := s.GetEvent(ctx, req)
+		require.Error(t, err)
+		require.Equal(t, codes.PermissionDenied, status.Code(err))
+	})
+}
+
+func configureEventCache(t *testing.T, api *API, cacheMock *mock_cache.MockCache) {
+	t.Helper()
+
+	params := api.paramsByEnv[""]
+	params.caches.Events = &handlercache.Cache{
+		Cache:     cacheMock,
+		KeyPrefix: "seqapi_event_",
+		TTL:       time.Minute,
+	}
+	api.paramsByEnv[""] = params
 }

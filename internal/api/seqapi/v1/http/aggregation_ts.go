@@ -85,7 +85,7 @@ func (a *API) serveGetAggregationTs(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := params.client.GetAggregation(ctx, httpReq.toProto())
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -150,6 +150,7 @@ type getAggregationTsRequest struct {
 	From         time.Time            `json:"from" format:"date-time"`
 	To           time.Time            `json:"to" format:"date-time"`
 	Aggregations aggregationTsQueries `json:"aggregations"`
+	Resources    []string             `json:"resources,omitempty"`
 } //	@name	seqapi.v1.GetAggregationTsRequest
 
 func (r getAggregationTsRequest) toProto() *seqapi.GetAggregationRequest {
@@ -158,6 +159,7 @@ func (r getAggregationTsRequest) toProto() *seqapi.GetAggregationRequest {
 		From:         timestamppb.New(r.From),
 		To:           timestamppb.New(r.To),
 		Aggregations: r.Aggregations.toProto(),
+		Resources:    r.Resources,
 	}
 }
 

@@ -39,7 +39,7 @@ func setupTestAPI(data test.APITestData) *API {
 		asyncSearhesByEnv = nil
 	}
 
-	api := New(&data.Cfg, seqDBClients, asyncSearhesByEnv)
+	api := New(&data.Cfg, seqDBClients, asyncSearhesByEnv, nil)
 
 	if data.Mocks.Cache != nil {
 		caches := data.Cfg.Options.Caches

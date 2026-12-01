@@ -8,6 +8,7 @@ type SaveAsyncSearchRequest struct {
 	ExpiresAt time.Time
 	Meta      string
 	Env       string
+	Resources []string
 }
 
 type AsyncSearchInfo struct {
@@ -15,6 +16,7 @@ type AsyncSearchInfo struct {
 	OwnerID   int64
 	OwnerName string
 	Meta      string
+	Resources []string
 	CreatedAt time.Time
 	ExpiresAt time.Time
 }

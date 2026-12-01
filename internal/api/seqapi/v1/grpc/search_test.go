@@ -7,15 +7,55 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/types"
 	mock_seqdb "github.com/ozontech/seq-ui/internal/pkg/client/seqdb/mock"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
+
+func TestSearchErrorMapping(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		wantCode codes.Code
+	}{
+		{name: "invalid request", err: types.NewErrInvalidRequestField("resources"), wantCode: codes.InvalidArgument},
+		{name: "unauthenticated", err: types.ErrUnauthenticated, wantCode: codes.Unauthenticated},
+		{name: "permission denied", err: types.NewErrPermissionDenied("search"), wantCode: codes.PermissionDenied},
+		{name: "internal error", err: errSomethingWrong, wantCode: codes.Internal},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			seqDBMock := mock_seqdb.NewMockClient(ctrl)
+			seqDBMock.EXPECT().
+				Search(gomock.Any(), gomock.Any()).
+				Return(nil, tt.err)
+
+			api := setupTestAPI(test.APITestData{
+				Cfg: test.SetCfgDefaults(config.SeqAPI{Options: config.SeqAPIOptions{
+					Limits: config.SeqAPILimits{MaxSearchLimit: 5},
+				}}),
+				Mocks: test.Mocks{SeqDB: seqDBMock},
+			})
+			_, err := api.Search(context.Background(), &seqapi.SearchRequest{
+				Query: "message:error",
+				From:  timestamppb.New(testTimestamp),
+				To:    timestamppb.New(testTimestamp.Add(time.Second)),
+				Limit: 1,
+			})
+			require.Equal(t, tt.wantCode, status.Code(err))
+		})
+	}
+}
 
 func TestSearch(t *testing.T) {
 	var (
@@ -208,7 +248,12 @@ func TestSearch(t *testing.T) {
 				return
 			}
 
-			require.Equal(t, tt.clientErr, err)
+			if tt.clientErr != nil {
+				require.Equal(t, codes.Internal, status.Code(err))
+				require.Equal(t, tt.clientErr.Error(), status.Convert(err).Message())
+			} else {
+				require.NoError(t, err)
+			}
 			if tt.wantResp != nil {
 				require.True(t, proto.Equal(tt.wantResp, resp))
 			} else {

@@ -112,7 +112,7 @@ func (a *API) serveStartAsyncSearch(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := svc.StartAsyncSearch(ctx, httpReq.toProto(parsedRetention))
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -133,6 +133,7 @@ type startAsyncSearchRequest struct {
 	WithDocs     bool                         `json:"with_docs"`
 	Size         int32                        `json:"size"`
 	Meta         string                       `json:"meta,omitempty"`
+	Resources    []string                     `json:"resources,omitempty"`
 } //	@name	seqapi.v1.StartAsyncSearchRequest
 
 func (r startAsyncSearchRequest) toProto(parsedRetention time.Duration) *seqapi.StartAsyncSearchRequest {
@@ -145,6 +146,7 @@ func (r startAsyncSearchRequest) toProto(parsedRetention time.Duration) *seqapi.
 		WithDocs:  r.WithDocs,
 		Size:      r.Size,
 		Meta:      r.Meta,
+		Resources: r.Resources,
 	}
 	if r.Histogram != nil && r.Histogram.Interval != "" {
 		req.Hist = &seqapi.StartAsyncSearchRequest_HistQuery{

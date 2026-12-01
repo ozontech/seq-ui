@@ -15,6 +15,7 @@ import (
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/mask"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches"
 	"github.com/ozontech/seq-ui/logger"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
@@ -36,9 +37,15 @@ type API struct {
 	nowFn              func() time.Time
 	asyncSearchesByEnv map[string]asyncsearches.Service
 	envsResponse       getEnvsResponse
+	policySvc          *accesspolicy.Service
 }
 
-func New(cfg *config.SeqAPI, seqDBСlients map[string]seqdb.Client, asyncSearchesByEnv map[string]asyncsearches.Service) *API {
+func New(
+	cfg *config.SeqAPI,
+	seqDBСlients map[string]seqdb.Client,
+	asyncSearchesByEnv map[string]asyncsearches.Service,
+	policySvc *accesspolicy.Service,
+) *API {
 	paramsByEnv := make(map[string]apiParams, max(1, len(cfg.Envs)))
 	if len(cfg.Envs) > 0 {
 		for envName, envOptions := range cfg.Envs {
@@ -54,6 +61,7 @@ func New(cfg *config.SeqAPI, seqDBСlients map[string]seqdb.Client, asyncSearche
 		nowFn:              time.Now,
 		asyncSearchesByEnv: asyncSearchesByEnv,
 		envsResponse:       parseEnvs(cfg),
+		policySvc:          policySvc,
 	}
 }
 
@@ -97,6 +105,7 @@ func (a *API) Router() chi.Router {
 	mux.Get("/status", a.serveStatus)
 	mux.Get("/logs_lifespan", a.serveGetLogsLifespan)
 	mux.Get("/envs", a.serveGetEnvs)
+	mux.Get("/accessible_objects", a.serveGetAccessibleObjects)
 
 	// async searches
 	mux.Post("/async_search/start", a.serveStartAsyncSearch)

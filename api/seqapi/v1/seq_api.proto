@@ -37,6 +37,8 @@ service SeqAPIService {
   rpc DeleteAsyncSearch(DeleteAsyncSearchRequest) returns (DeleteAsyncSearchResponse) {}
 
   rpc GetEnvs(GetEnvsRequest) returns (GetEnvsResponse) {}
+
+  rpc GetAccessibleObjectsList(GetAccessibleObjectsListRequest) returns (GetAccessibleObjectsListResponse) {}
 }
 
 enum ErrorCode {
@@ -129,6 +131,8 @@ message SearchRequest {
   Order order = 9;
   string offset_id = 10;
   uint32 downsample = 11;
+  // list of protected resources when PDP authorization is enabled.
+  repeated string resources = 12;
 }
 
 message SearchResponse {
@@ -154,6 +158,8 @@ message GetHistogramRequest {
   google.protobuf.Timestamp from = 3;
   google.protobuf.Timestamp to = 4;
   uint32 downsample = 5;
+  // list of protected resources when PDP authorization is enabled.
+  repeated string resources = 6;
 }
 
 message GetHistogramResponse {
@@ -169,6 +175,8 @@ message GetAggregationRequest {
   string agg_field = 4 [deprecated = true];
   repeated AggregationQuery aggregations = 5;
   uint32 downsample = 6;
+  // list of protected resources when PDP authorization is enabled.
+  repeated string resources = 7;
 }
 
 message GetAggregationResponse {
@@ -211,6 +219,8 @@ message ExportRequest {
   ExportFormat format = 6;
   repeated string fields = 7;
   uint32 downsample = 8;
+  // list of protected resources when PDP authorization is enabled.
+  repeated string resources = 9;
 }
 
 message ExportAsyncSearchRequest {
@@ -269,6 +279,8 @@ message StartAsyncSearchRequest {
   bool with_docs = 7;
   int32 size = 8;
   string meta = 9;
+  // list of protected resources when PDP authorization is enabled.
+  repeated string resources = 10;
 }
 
 message StartAsyncSearchResponse {
@@ -354,4 +366,14 @@ message GetEnvsResponse {
     uint32 seq_cli_max_search_limit = 6;
   }
   repeated Env envs = 1;
+}
+
+message GetAccessibleObjectsListRequest {
+}
+
+message GetAccessibleObjectsListResponse {
+  // True when PDP authorization is enabled.
+  bool enabled = 1;
+  // Names of accessible resources. Filled only when enabled == true.
+  repeated string objects = 2;
 }

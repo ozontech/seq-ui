@@ -10,9 +10,14 @@ import (
 )
 
 func ProcessError(err error) error {
-	switch {
-	case err == nil:
+	if err == nil {
 		return nil
+	}
+	if _, ok := status.FromError(err); ok {
+		return err
+	}
+
+	switch {
 	case errors.Is(err, types.ErrUnauthenticated):
 		return status.Error(codes.Unauthenticated, types.ErrUnauthenticated.Error())
 	case errors.Is(err, types.ErrEmptyUpdateRequest) || errors.Is(err, types.ErrInvalidRequestField):
