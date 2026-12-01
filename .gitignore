@@ -11,6 +11,7 @@ testdata
 .idea/
 .vscode
 .zed
+.claude
 .DS_Store
 
 *.test

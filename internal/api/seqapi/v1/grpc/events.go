@@ -7,6 +7,7 @@ import (
 	"go.uber.org/zap"
 	"google.golang.org/protobuf/proto"
 
+	grpcutil "github.com/ozontech/seq-ui/internal/api/grpcutil"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/logger"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
@@ -36,6 +37,9 @@ func (a *API) GetEvent(ctx context.Context, req *seqapi.GetEventRequest) (*seqap
 		event := &seqapi.Event{}
 		err := proto.Unmarshal([]byte(cached), event)
 		if err == nil {
+			if err := a.policySvc.AuthorizeEvent(ctx, event); err != nil {
+				return nil, grpcutil.ProcessError(err)
+			}
 			if params.masker != nil {
 				params.masker.Mask(event.Data)
 			}
@@ -47,6 +51,10 @@ func (a *API) GetEvent(ctx context.Context, req *seqapi.GetEventRequest) (*seqap
 	resp, err := params.client.GetEvent(ctx, req)
 	if err != nil {
 		return nil, err
+	}
+
+	if err := a.policySvc.AuthorizeEvent(ctx, resp.GetEvent()); err != nil {
+		return nil, grpcutil.ProcessError(err)
 	}
 
 	if params.masker != nil && resp.Event != nil {

@@ -10,6 +10,7 @@ import (
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	"github.com/ozontech/seq-ui/internal/pkg/service/massexport/filestore"
 	"github.com/ozontech/seq-ui/internal/pkg/service/massexport/sessionstore"
 	"github.com/ozontech/seq-ui/logger"
@@ -29,6 +30,8 @@ type exportService struct {
 	fileStore filestore.FileStore
 
 	downloader *seqProxyDownloader
+
+	policy *accesspolicy.Service
 
 	batchSize    uint64
 	workersCount int
@@ -50,18 +53,23 @@ const (
 	defaultPartLength       = 1 * time.Hour
 )
 
-func New(ctx context.Context, cfg *config.MassExport, seqDBClients map[string]seqdb.Client) (map[string]Service, error) {
+func New(
+	ctx context.Context,
+	cfg *config.MassExport,
+	seqDBClients map[string]seqdb.Client,
+	policy *accesspolicy.Service,
+) (map[string]Service, error) {
 	serviceByEnv := make(map[string]Service, max(1, len(cfg.Envs)))
 	if len(cfg.Envs) > 0 {
 		for envName, envOptions := range cfg.Envs {
-			svc, err := newService(ctx, envOptions, seqDBClients, envName)
+			svc, err := newService(ctx, envOptions, seqDBClients, policy, envName)
 			if err != nil {
 				return nil, fmt.Errorf("env %q: %w", envName, err)
 			}
 			serviceByEnv[envName] = svc
 		}
 	} else {
-		svc, err := newService(ctx, &cfg.Options, seqDBClients, "")
+		svc, err := newService(ctx, &cfg.Options, seqDBClients, policy, "")
 		if err != nil {
 			return nil, err
 		}
@@ -71,7 +79,13 @@ func New(ctx context.Context, cfg *config.MassExport, seqDBClients map[string]se
 	return serviceByEnv, nil
 }
 
-func newService(ctx context.Context, cfg *config.MassExportOptions, seqDBClients map[string]seqdb.Client, env string) (Service, error) {
+func newService(
+	ctx context.Context,
+	cfg *config.MassExportOptions,
+	seqDBClients map[string]seqdb.Client,
+	policy *accesspolicy.Service,
+	env string,
+) (Service, error) {
 	sessionStore, err := sessionstore.NewCacheSessionStore(ctx, &cfg.SessionStore, env)
 	if err != nil {
 		return nil, fmt.Errorf("init session store: %w", err)
@@ -129,6 +143,8 @@ func newService(ctx context.Context, cfg *config.MassExportOptions, seqDBClients
 
 		downloader: downloader,
 
+		policy: policy,
+
 		batchSize:    batchSize,
 		workersCount: cfg.WorkersCount,
 
@@ -160,6 +176,11 @@ func (s *exportService) StartExport(ctx context.Context, req types.StartExportRe
 
 	partsCount := int(to.Sub(from) / s.partLength)
 
+	effectiveQuery, resources, err := s.policy.AuthorizeQuery(ctx, req.Query, req.Resources)
+	if err != nil {
+		return types.StartExportResponse{}, err
+	}
+
 	err = s.sessionStore.StartExport(ctx, sessionID, types.ExportInfo{
 		ID:     sessionID,
 		UserID: userName,
@@ -175,7 +196,8 @@ func (s *exportService) StartExport(ctx context.Context, req types.StartExportRe
 
 		From:       from,
 		To:         to,
-		Query:      req.Query,
+		Query:      effectiveQuery,
+		Resources:  resources,
 		BatchSize:  s.batchSize,
 		PartLength: s.partLength,
 	})
@@ -192,7 +214,8 @@ func (s *exportService) StartExport(ctx context.Context, req types.StartExportRe
 }
 
 func (s *exportService) CheckExport(ctx context.Context, sessionID string) (types.ExportInfo, error) {
-	if _, err := s.auth(ctx); err != nil {
+	userName, err := s.auth(ctx)
+	if err != nil {
 		return types.ExportInfo{}, err
 	}
 
@@ -201,26 +224,49 @@ func (s *exportService) CheckExport(ctx context.Context, sessionID string) (type
 		return types.ExportInfo{}, err
 	}
 
+	if s.policy.Enabled() && info.UserID != userName {
+		return types.ExportInfo{}, types.NewErrPermissionDenied("check export")
+	}
+	if err := s.policy.AuthorizeResources(ctx, info.Resources); err != nil {
+		return types.ExportInfo{}, err
+	}
+
 	s.setLinks(&info)
 
-	return info, err
+	return info, nil
 }
 
 func (s *exportService) CancelExport(ctx context.Context, sessionID string) error {
-	if _, err := s.auth(ctx); err != nil {
+	userName, err := s.auth(ctx)
+	if err != nil {
 		return err
+	}
+
+	info, err := s.sessionStore.CheckExport(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if s.policy.Enabled() && info.UserID != userName {
+		return types.NewErrPermissionDenied("cancel export")
 	}
 
 	return s.sessionStore.CancelExport(ctx, sessionID)
 }
 
 func (s *exportService) RestoreExport(ctx context.Context, sessionID string) error {
-	if _, err := s.auth(ctx); err != nil {
+	userName, err := s.auth(ctx)
+	if err != nil {
 		return err
 	}
 
 	info, err := s.sessionStore.CheckExport(ctx, sessionID)
 	if err != nil {
+		return err
+	}
+	if s.policy.Enabled() && info.UserID != userName {
+		return types.NewErrPermissionDenied("restore export")
+	}
+	if err := s.policy.AuthorizeResources(ctx, info.Resources); err != nil {
 		return err
 	}
 
@@ -250,7 +296,8 @@ func (s *exportService) RestoreExport(ctx context.Context, sessionID string) err
 }
 
 func (s *exportService) GetAll(ctx context.Context) ([]types.ExportInfo, error) {
-	if _, err := s.auth(ctx); err != nil {
+	userName, err := s.auth(ctx)
+	if err != nil {
 		return nil, err
 	}
 
@@ -259,24 +306,36 @@ func (s *exportService) GetAll(ctx context.Context) ([]types.ExportInfo, error) 
 		return nil, err
 	}
 
+	result := make([]types.ExportInfo, 0, len(values))
 	for i := range values {
+		if s.policy.Enabled() {
+			if values[i].UserID != userName {
+				continue
+			}
+			if err := s.policy.AuthorizeResources(ctx, values[i].Resources); err != nil {
+				if errors.Is(err, types.ErrPermissionDenied) {
+					continue
+				}
+				return nil, fmt.Errorf("authorize resources for export %q: %w", values[i].ID, err)
+			}
+		}
 		s.setLinks(&values[i])
+		result = append(result, values[i])
 	}
 
-	return values, nil
+	return result, nil
 }
 
 func (s *exportService) auth(ctx context.Context) (string, error) {
-	if !s.authEnabled {
-		return "anonymous", nil
-	}
-
 	user, err := types.GetUserKey(ctx)
 	if err != nil {
+		if !s.policy.Enabled() && !s.authEnabled {
+			return "anonymous", nil
+		}
 		return "", err
 	}
 
-	if slices.Index(s.allowedUsers, user) == -1 {
+	if s.authEnabled && slices.Index(s.allowedUsers, user) == -1 {
 		return "", fmt.Errorf("%w: user '%s' not allowed", types.ErrPermissionDenied, user)
 	}
 

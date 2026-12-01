@@ -70,14 +70,15 @@ func (a *API) serveStart(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result, err := svc.StartExport(ctx, types.StartExportRequest{
-		Query: httpReq.Query,
-		From:  httpReq.From,
-		To:    httpReq.To,
-		Name:  httpReq.Name,
+		Query:     httpReq.Query,
+		Resources: httpReq.Resources,
+		From:      httpReq.From,
+		To:        httpReq.To,
+		Name:      httpReq.Name,
 	})
 
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -87,11 +88,12 @@ func (a *API) serveStart(w http.ResponseWriter, r *http.Request) {
 }
 
 type startRequest struct {
-	Query  string    `json:"query"`
-	From   time.Time `json:"from" format:"date-time"`
-	To     time.Time `json:"to" format:"date-time"`
-	Window string    `json:"window"` // Deprecated
-	Name   string    `json:"name"`
+	Query     string    `json:"query"`
+	Resources []string  `json:"resources,omitempty"`
+	From      time.Time `json:"from" format:"date-time"`
+	To        time.Time `json:"to" format:"date-time"`
+	Window    string    `json:"window"` // Deprecated
+	Name      string    `json:"name"`
 } //	@name	massexport.v1.StartRequest
 
 type startResponse struct {

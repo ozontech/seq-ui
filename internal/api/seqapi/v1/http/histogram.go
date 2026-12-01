@@ -71,7 +71,7 @@ func (a *API) serveGetHistogram(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := params.client.GetHistogram(ctx, httpReq.toProto())
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -84,6 +84,7 @@ type getHistogramRequest struct {
 	To         time.Time `json:"to" format:"date-time"`
 	Interval   string    `json:"interval"`
 	Downsample uint32    `json:"downsample"`
+	Resources  []string  `json:"resources,omitempty"`
 } //	@name	seqapi.v1.GetHistogramRequest
 
 func (r getHistogramRequest) toProto() *seqapi.GetHistogramRequest {
@@ -93,6 +94,7 @@ func (r getHistogramRequest) toProto() *seqapi.GetHistogramRequest {
 		To:         timestamppb.New(r.To),
 		Interval:   r.Interval,
 		Downsample: r.Downsample,
+		Resources:  r.Resources,
 	}
 }
 
