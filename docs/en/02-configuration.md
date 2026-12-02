@@ -55,6 +55,8 @@ Host for gRPC server.
 
 Host for debug server.
 
+> The API documentation is served on the debug server. To serve the documentation under a non-root path prefix, you can use the `X-Forwarded-Prefix` header: the component in front of the service (proxy) must strip the prefix from incoming requests and pass it in this header.
+
 **`grpc_connection_timeout`** *`string`* *`default="0"`*
 
 The timeout for connection establishment (up to and including HTTP/2 handshaking) for all new connections in gRPC server. A zero or negative value will result in an immediate timeout.

@@ -27,9 +27,10 @@ func serveHealth(mux *chi.Mux) {
 	})
 }
 
-func defSwagger(host string) ([]byte, error) {
+func defSwagger(host, basePath string) ([]byte, error) {
 	s := swagger.GetSpec()
 	s.Host = host
+	s.BasePath = basePath
 
 	def, err := json.Marshal(s)
 	if err != nil {
@@ -38,34 +39,39 @@ func defSwagger(host string) ([]byte, error) {
 	return def, nil
 }
 
+// serveSwaggerUI serves the docs UI and the OpenAPI spec on the debug server.
+// URLs returned to the browser carry the external path prefix from
+// X-Forwarded-Prefix, incoming requests reach the service without it.
 func serveSwaggerUI(mux *chi.Mux, apiPort string) {
 	_ = mime.AddExtensionType(".svg", "image/svg+xml")
 
-	// redirect /docs/swagger.json -> /swagger.json
+	// redirect /docs/swagger.json -> /swagger.json keeping the external path prefix
 	mux.Get(swaggerUIPrefix[:len(swaggerUIPrefix)-1]+swaggerJSONPath, func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, swaggerJSONPath, http.StatusMovedPermanently)
+		//nolint:gosec // G710: the prefix is set outside the service, not by the client
+		http.Redirect(w, r, r.Header.Get("X-Forwarded-Prefix")+swaggerJSONPath, http.StatusMovedPermanently)
 	})
 
 	mux.HandleFunc(swaggerJSONPath, func(w http.ResponseWriter, r *http.Request) {
 		if h, _, err := net.SplitHostPort(r.Host); err == nil {
 			r.Host = net.JoinHostPort(h, apiPort)
 		}
-		logger.Info("swagger.json req", zap.String("host", r.Host))
 
-		def, err := defSwagger(r.Host)
+		def, err := defSwagger(r.Host, r.Header.Get("X-Forwarded-Prefix"))
 		if err != nil {
 			logger.Error("failed to get swagger def", zap.Error(err))
 			http.Error(w, "failed to get swagger def", http.StatusInternalServerError)
 			return
 		}
 
+		logger.Info("swagger.json req", zap.String("host", r.Host), zap.String("prefix", r.Header.Get("X-Forwarded-Prefix")))
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write(def)
 	})
 
-	// redirect /docs -> /docs/
+	// redirect /docs -> /docs/ keeping the external path prefix
 	mux.Get(swaggerUIPrefix[:len(swaggerUIPrefix)-1], func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, swaggerUIPrefix, http.StatusMovedPermanently)
+		//nolint:gosec // G710: the prefix is set outside the service, not by the client
+		http.Redirect(w, r, r.Header.Get("X-Forwarded-Prefix")+swaggerUIPrefix, http.StatusMovedPermanently)
 	})
 
 	mux.Handle(swaggerUIPrefix+"*", http.StripPrefix(swaggerUIPrefix, http.FileServer(swagger.GetUI())))
