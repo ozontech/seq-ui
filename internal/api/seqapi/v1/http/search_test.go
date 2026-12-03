@@ -12,6 +12,7 @@ import (
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/types"
 	mock_seqdb "github.com/ozontech/seq-ui/internal/pkg/client/seqdb/mock"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
@@ -490,6 +491,50 @@ func TestServeSearch(t *testing.T) {
 				Handler: api.serveSearch,
 				Want:    tt.want,
 				WantErr: tt.wantErr,
+			})
+		})
+	}
+}
+
+func TestServeSearchErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "invalid request", err: types.NewErrInvalidRequestField("resources"), wantStatus: http.StatusBadRequest},
+		{name: "unauthenticated", err: types.ErrUnauthenticated, wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", err: types.NewErrPermissionDenied("search"), wantStatus: http.StatusForbidden},
+		{name: "internal error", err: errSomethingWrong, wantStatus: http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			seqDBMock := mock_seqdb.NewMockClient(ctrl)
+			seqDBMock.EXPECT().
+				Search(gomock.Any(), gomock.Any()).
+				Return(nil, tt.err)
+
+			api := setupTestAPI(test.APITestData{
+				Cfg: test.SetCfgDefaults(config.SeqAPI{Options: config.SeqAPIOptions{
+					Limits: config.SeqAPILimits{MaxSearchLimit: 5},
+				}}),
+				Mocks: test.Mocks{SeqDB: seqDBMock},
+			})
+			httputil.DoTestHTTPEx(t, httputil.TestDataHTTPEx[searchRequest, searchResponse]{
+				Method: http.MethodPost,
+				Target: "/seqapi/v1/search",
+				Req: searchRequest{
+					Query: testQuery,
+					From:  testTimestamp,
+					To:    testTimestamp.Add(time.Second),
+					Limit: 1,
+				},
+				Handler:    api.serveSearch,
+				NoResp:     true,
+				WantErr:    true,
+				WantStatus: tt.wantStatus,
 			})
 		})
 	}

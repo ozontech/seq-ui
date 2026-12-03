@@ -1105,6 +1105,41 @@
                 }
             }
         },
+        "/seqapi/v1/accessible_objects": {
+            "get": {
+                "security": [
+                    {
+                        "bearer": []
+                    }
+                ],
+                "tags": [
+                    "seqapi_v1"
+                ],
+                "operationId": "seqapi_v1_get_accessible_objects_list",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Environment",
+                        "name": "env",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A successful response",
+                        "schema": {
+                            "$ref": "#/definitions/seqapi.v1.GetAccessibleObjectsListResponse"
+                        }
+                    },
+                    "default": {
+                        "description": "An unexpected error response",
+                        "schema": {
+                            "$ref": "#/definitions/UnexpectedError"
+                        }
+                    }
+                }
+            }
+        },
         "/seqapi/v1/aggregation": {
             "post": {
                 "security": [
@@ -2906,6 +2941,12 @@
                 "query": {
                     "type": "string"
                 },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "to": {
                     "type": "string",
                     "format": "date-time"
@@ -3329,6 +3370,12 @@
                 "query": {
                     "type": "string"
                 },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "to": {
                     "type": "string",
                     "format": "date-time"
@@ -3424,6 +3471,20 @@
                 }
             }
         },
+        "seqapi.v1.GetAccessibleObjectsListResponse": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "objects": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
         "seqapi.v1.GetAggregationRequest": {
             "type": "object",
             "properties": {
@@ -3445,6 +3506,12 @@
                 },
                 "query": {
                     "type": "string"
+                },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "to": {
                     "type": "string",
@@ -3487,6 +3554,12 @@
                 },
                 "query": {
                     "type": "string"
+                },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "to": {
                     "type": "string",
@@ -3598,6 +3671,12 @@
                 },
                 "query": {
                     "type": "string"
+                },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "to": {
                     "type": "string",
@@ -3728,6 +3807,12 @@
                 "query": {
                     "type": "string"
                 },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "to": {
                     "type": "string",
                     "format": "date-time"
@@ -3788,6 +3873,12 @@
                 },
                 "query": {
                     "type": "string"
+                },
+                "resources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "retention": {
                     "type": "string",

@@ -10,6 +10,10 @@ Seq API provides:
 
 > You can also use [swagger file](https://github.com/ozontech/seq-ui/blob/main/swagger/swagger.json) to view the HTTP API in detail.
 
+> When [PDP authorization](02-configuration.md#clients) is enabled in the seq-ui config, all log-reading
+> requests must include the list of protected resources in the `resources` field. The returned events are
+> restricted to the resources accessible to the current user.
+
 ### `GET /fields`
 
 Returns a list of [indexed fields](https://github.com/ozontech/seq-db/blob/main/docs/en/03-index-types.md), specified in the seq-db mapping file, along with system and pinned fields from config.
@@ -74,6 +78,7 @@ Returns a list of events that satisfy the [search query](https://github.com/ozon
 - `order` (*enum*, *optional*): Search order. One of `"desc"|"asc"` (`"desc"` by default).
 - `offset_id` (*string*, *optional*): Pagination cursor. The response contains events that come after specified identifier. Mutually exclusive with offset: only one of these fields can be set per request.
 - `downsample` (*uint32*, *optional*): Random sampling coefficient. Higher values yield a smaller fraction of returned events.
+- `resources` (*[]string*, *optional*): List of protected resources (e.g. database names). Required when [PDP authorization](02-configuration.md#clients) is enabled.
 
 #### Request
 
@@ -181,6 +186,7 @@ Downloads events to file in the specified format.
 - `offset` (*int*, *optional*): Export offset.
 - `fields` (*[]string*, *optional*): List of fields to export (only for `format:csv`, must be non-empty in this case).
 - `downsample` (*uint32*, *optional*): Random sampling coefficient. Higher values yield a smaller fraction of returned events.
+- `resources` (*[]string*, *optional*): List of protected resources (e.g. database names). Required when [PDP authorization](02-configuration.md#clients) is enabled.
 
 #### Request
 
@@ -256,6 +262,7 @@ Calculates aggregations based on events that satisfy the search query.
   - `group_by` (*string*, *optional*): Field for grouping the aggregation results.
   - `quantiles` (*[]int*, *optional*): List of quantiles (only for `agg_func:quantile`, must be non-empty in this case).
 - `downsample` (*uint32*, *optional*): Random sampling coefficient. Higher values yield a smaller fraction of returned events.
+- `resources` (*[]string*, *optional*): List of protected resources (e.g. database names). Required when [PDP authorization](02-configuration.md#clients) is enabled.
 
 #### Request
 
@@ -322,6 +329,7 @@ Calculates aggregations within different time intervals (also known as timeserie
   - `field` (*string*, *required*): Aggregation calculation field.
   - `group_by` (*string*, *optional*): Field for grouping the aggregation results.
   - `quantiles` (*[]int*, *optional*): List of quantiles (only for `agg_func:quantile`, must be non-empty in this case).
+- `resources` (*[]string*, *optional*): List of protected resources (e.g. database names). Required when [PDP authorization](02-configuration.md#clients) is enabled.
 
 #### Request
 
@@ -419,6 +427,7 @@ Calculates histogram based on events that satisfy the search query.
 - `to` (*string*, *required*): Timestamp of the end of search in `date-time` format.
 - `interval` (*string*, *required*): Interval for calculating the bucket in `duration` format.
 - `downsample` (*uint32*, *optional*): Random sampling coefficient. Higher values yield a smaller fraction of returned events.
+- `resources` (*[]string*, *optional*): List of protected resources (e.g. database names). Required when [PDP authorization](02-configuration.md#clients) is enabled.
 
 #### Request
 
@@ -469,6 +478,35 @@ curl -X POST \
   }
 }
 ```
+
+### `GET /accessible_objects`
+
+Returns the list of resources (e.g. database names) accessible to the current user.
+
+> When [PDP authorization](02-configuration.md#clients) is disabled, the response contains `enabled: false` and no objects.
+
+**Auth:** YES
+
+**Params:**
+- `env` (*string*, *optional*): Environment.
+
+#### Request
+
+```shell
+curl -X GET \
+  "http://localhost:5555/seqapi/v1/accessible_objects" \
+  -H "accept: application/json"
+```
+
+#### Response
+
+```json
+{
+  "enabled": true,
+  "objects": ["database-1", "database-2"]
+}
+```
+
 
 ### `GET /fields/pinned`
 

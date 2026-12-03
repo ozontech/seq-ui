@@ -377,6 +377,7 @@ clients:
   max_retry_backoff:
   grpc_keepalive_params:
   seq_db:
+  pdp:
 ```
 
 **`seq_db_addrs`** *`[]string`* *`required`*
@@ -502,6 +503,50 @@ clients:
 + **`grpc_keepalive_params`** *`GRPCKeepaliveParams`* *`optional`*
 
   Параметры keepalive gRPC-клиента seq-db.
+
+**`pdp`** *`PDPClient`* *`optional`*
+
+Конфигурация клиента PDP (Policy Decision Point), используемого для авторизации доступа к логам. При включении все операции чтения логов ограничиваются ресурсами, доступными текущему пользователю, а результаты фоновых задач (async search, mass export) отражают ресурсы, разрешённые на момент их создания. Требует настроенной секции [auth](#auth).
+
+Поля `PDPClient`:
+
++ **`enabled`** *`bool`* *`default=false`*
+
+  Включает авторизацию через PDP. Если значение `false`, запросы не ограничиваются PDP.
+
++ **`addr`** *`string`* *`required, если enabled`*
+
+  Адрес gRPC-сервера PDP.
+
++ **`timeout`** *`string`* *`default="5s"`*
+
+  Время ожидания для всех запросов к PDP.
+
+  > Значение должно быть передано в `duration`-формате: `<число>(ms|s|m|h)`.
+
++ **`object_type`** *`string`* *`default="database"`*
+
+  Тип объекта, запрашиваемый у PDP.
+
++ **`resource_field`** *`string`* *`default="database"`*
+
+  Поле события, в котором хранится имя ресурса. Используется при проверке доступа к отдельным событиям.
+
++ **`cache`** *`HandlerCache`* *`optional`*
+
+  Кэш ответов PDP. Если не задан, ответы PDP не кэшируются.
+
+Поля `HandlerCache`:
+
++ **`id`** *`string`* *`required`*
+
+  Идентификатор кэша из секции конфигурации `cache`.
+
++ **`ttl`** *`string`* *`default="1m"`*
+
+  TTL для кэшированных ответов PDP. Ограничивает максимальную задержку отзыва прав.
+
+  > Значение должно быть передано в `duration`-формате: `<число>(ms|s|m|h)`.
 
 ## Handlers
 

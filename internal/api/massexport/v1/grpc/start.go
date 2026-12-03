@@ -53,10 +53,11 @@ func (a *API) Start(ctx context.Context, req *massexport_v1.StartRequest) (*mass
 	}
 
 	result, err := svc.StartExport(ctx, types.StartExportRequest{
-		Query: req.GetQuery(),
-		From:  from,
-		To:    to,
-		Name:  req.GetName(),
+		Query:     req.GetQuery(),
+		Resources: req.GetResources(),
+		From:      from,
+		To:        to,
+		Name:      req.GetName(),
 	})
 	if err != nil {
 		return nil, grpcutil.ProcessError(err)

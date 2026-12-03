@@ -57,6 +57,11 @@ const (
 	defaultClickHouseDialTimeout = 5 * time.Second
 	defaultClickHouseReadTimeout = 30 * time.Second
 
+	defaultPDPTimeout       = 5 * time.Second
+	defaultPDPCacheTTL      = 1 * time.Minute
+	defaultPDPObjectType    = "database"
+	defaultPDPResourceField = "database"
+
 	defaultUsePreparedStatements = true
 
 	day                    = 24 * time.Hour
@@ -73,6 +78,10 @@ func (cfg *Config) Validate() error {
 	}
 	cacheIDs, err := validateCache(&cfg.Cache)
 	if err != nil {
+		return err
+	}
+
+	if err := validatePDP(cfg.Clients.PDP, cacheIDs, cfg.Server.Auth); err != nil {
 		return err
 	}
 
@@ -209,6 +218,59 @@ func validateClients(clients *Clients) error {
 	}
 
 	return nil
+}
+
+func validatePDP(pdp *PDPClient, cacheIDs map[string]struct{}, auth *Auth) error {
+	if pdp == nil || !pdp.Enabled {
+		return nil
+	}
+
+	if pdp.Addr == "" {
+		return fmt.Errorf("clients.pdp.addr cannot be empty when pdp is enabled")
+	}
+	if pdp.Timeout <= 0 {
+		pdp.Timeout = defaultPDPTimeout
+	}
+	if pdp.ObjectType == "" {
+		pdp.ObjectType = defaultPDPObjectType
+	}
+	if pdp.ResourceField == "" {
+		pdp.ResourceField = defaultPDPResourceField
+	}
+
+	if !hasConfiguredAuth(auth) {
+		return fmt.Errorf("clients.pdp: server.auth must be configured when pdp is enabled")
+	}
+
+	if pdp.Cache != nil {
+		if _, ok := cacheIDs[pdp.Cache.ID]; !ok {
+			return fmt.Errorf("clients.pdp.cache.id %q not found in cache", pdp.Cache.ID)
+		}
+		if pdp.Cache.TTL <= 0 {
+			pdp.Cache.TTL = defaultPDPCacheTTL
+		}
+	}
+
+	return nil
+}
+
+func hasConfiguredAuth(auth *Auth) bool {
+	if auth == nil {
+		return false
+	}
+	if hasConfiguredAuthOptions(auth.Options) {
+		return true
+	}
+	for _, options := range auth.Envs {
+		if hasConfiguredAuthOptions(options) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasConfiguredAuthOptions(options AuthOptions) bool {
+	return options.OIDC != nil || options.JWT != nil
 }
 
 func validateCache(cache *Cache) (map[string]struct{}, error) {

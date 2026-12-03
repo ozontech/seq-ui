@@ -28,8 +28,10 @@ import (
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
 	"github.com/ozontech/seq-ui/internal/app/server"
 	"github.com/ozontech/seq-ui/internal/pkg/cache"
+	"github.com/ozontech/seq-ui/internal/pkg/client/pdp"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/repository"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	"github.com/ozontech/seq-ui/internal/pkg/service/admin"
 	asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches"
 	"github.com/ozontech/seq-ui/internal/pkg/service/dashboards"
@@ -107,6 +109,26 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 		logger.Fatal("failed to init seq-db clients", zap.Error(err))
 	}
 
+	logger.Info("initializing pdp client")
+	pdpClient, err := initPDPClient(ctx, cfg)
+	if err != nil {
+		logger.Fatal("failed to init pdp client", zap.Error(err))
+	}
+	var policySvc *accesspolicy.Service
+	if pdpClient != nil {
+		logger.Info("pdp authorization is enabled")
+		policySvc = accesspolicy.New(
+			pdpClient,
+			cfg.Clients.PDP.ObjectType,
+			cfg.Clients.PDP.ResourceField,
+		)
+	}
+
+	apiSeqDBClients := seqDBClients
+	if policySvc != nil {
+		apiSeqDBClients = wrapSeqDBClients(seqDBClients, policySvc)
+	}
+
 	logger.Info("initializing clickhouse clients")
 	chClients, err := initClickHouseClients(ctx, cfg)
 	if err != nil {
@@ -122,7 +144,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	var massExportV1 *massexport_v1.MassExport
 	if cfg.Handlers.MassExport != nil {
 		logger.Info("initializing mass export")
-		massExportSvc, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+		massExportSvc, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients, policySvc)
 		if err != nil {
 			logger.Fatal("failed to init mass export", zap.Error(err))
 		}
@@ -148,7 +170,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 
 		if cfg.Handlers.AsyncSearch != nil {
 			logger.Info("initializing async search")
-			asyncSearchesSvc = asyncsearches.New(ctx, cfg.Handlers.AsyncSearch, repo.AsyncSearches, seqDBClients)
+			asyncSearchesSvc = asyncsearches.New(ctx, cfg.Handlers.AsyncSearch, repo.AsyncSearches, seqDBClients, policySvc)
 		}
 
 		if cfg.Handlers.Admin != nil {
@@ -159,7 +181,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	logger.Info("initializing seqapi")
-	seqApiV1 := seqapi_v1.New(&cfg.Handlers.SeqAPI, seqDBClients, asyncSearchesSvc)
+	seqApiV1 := seqapi_v1.New(&cfg.Handlers.SeqAPI, apiSeqDBClients, asyncSearchesSvc, policySvc)
 
 	var errorGroupsV1 *errorgroups_v1.ErrorGroups
 	if cfg.Handlers.ErrorGroups != nil {
@@ -169,6 +191,15 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)
+}
+
+// wrapSeqDBClients returns policy-aware clients for the synchronous Seq API.
+func wrapSeqDBClients(clients map[string]seqdb.Client, policySvc *accesspolicy.Service) map[string]seqdb.Client {
+	wrapped := make(map[string]seqdb.Client, len(clients))
+	for id, client := range clients {
+		wrapped[id] = seqdb.NewPolicyClient(client, policySvc)
+	}
+	return wrapped
 }
 
 func initSeqDBClients(ctx context.Context, cfg *config.Config) (map[string]seqdb.Client, error) {
@@ -216,6 +247,32 @@ func createSeqDBClient(ctx context.Context, id string, cfg *config.SeqDBClient, 
 	}
 
 	return seqdb.NewGRPCClient(ctx, clientParams)
+}
+
+func initPDPClient(ctx context.Context, cfg *config.Config) (pdp.Client, error) {
+	pdpCfg := cfg.Clients.PDP
+	if pdpCfg == nil || !pdpCfg.Enabled {
+		return nil, nil
+	}
+
+	var client pdp.Client
+	client, err := pdp.NewGRPCClient(ctx, pdp.Params{
+		Addr:    pdpCfg.Addr,
+		Timeout: pdpCfg.Timeout,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create pdp client: %w", err)
+	}
+
+	if pdpCfg.Cache != nil {
+		cacheImpl, ok := cache.ByID(pdpCfg.Cache.ID)
+		if !ok {
+			return nil, fmt.Errorf("pdp cache %q not found", pdpCfg.Cache.ID)
+		}
+		client = pdp.NewCachedClient(client, cacheImpl, pdpCfg.Cache.TTL)
+	}
+
+	return client, nil
 }
 
 func initDb(ctx context.Context, cfg *config.DB) (*pgxpool.Pool, error) {

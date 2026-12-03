@@ -119,7 +119,7 @@ func (a *API) serveExportAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := svc.ExportAsyncSearch(ctx, httpReq.toProto(), cw); err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 

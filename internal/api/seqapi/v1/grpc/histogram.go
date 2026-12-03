@@ -5,6 +5,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
+	"github.com/ozontech/seq-ui/internal/api/grpcutil"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -45,5 +46,9 @@ func (a *API) GetHistogram(ctx context.Context, req *seqapi.GetHistogramRequest)
 
 	params := a.paramsByEnv[env]
 
-	return params.client.GetHistogram(ctx, req)
+	resp, err := params.client.GetHistogram(ctx, req)
+	if err != nil {
+		return nil, grpcutil.ProcessError(err)
+	}
+	return resp, nil
 }

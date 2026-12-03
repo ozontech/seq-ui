@@ -11,6 +11,7 @@ const (
 	v1DefaultEventsCacheTTL       = 24 * time.Hour
 	v1DefaultLogsLifespanCacheTTL = 10 * time.Minute
 	v1DefaultAdminCacheTTL        = time.Hour
+	v1DefaultPDPCacheTTL          = 1 * time.Minute
 )
 
 type v1tov2 struct {
@@ -44,7 +45,7 @@ func (m *v1tov2) migrate() v2.Config {
 		Version:  2,
 		Server:   m.migrateServer(server),
 		Cache:    m.migrateCache(server.Cache, v1SessionStore),
-		Clients:  m.migrateClients(m.src.Clients, server.CH),
+		Clients:  m.migrateClients(m.src.Clients, server.CH, server.Cache),
 		DB:       m.migrateDB(server.DB),
 		Handlers: m.migrateHandlers(handlers, server),
 	}
@@ -182,7 +183,7 @@ func (m *v1tov2) migrateGRPCParams(src *v1.GRPCKeepaliveParams) *v2.GRPCParams {
 	}
 }
 
-func (m *v1tov2) migrateClients(src *v1.Clients, ch *v1.CH) v2.Clients {
+func (m *v1tov2) migrateClients(src *v1.Clients, ch *v1.CH, v1Cache v1.Cache) v2.Clients {
 	dst := v2.Clients{}
 
 	if src != nil {
@@ -216,7 +217,31 @@ func (m *v1tov2) migrateClients(src *v1.Clients, ch *v1.CH) v2.Clients {
 		}}
 	}
 
+	if src != nil && src.PDP != nil && src.PDP.Enabled {
+		dst.PDP = m.migratePDP(src.PDP, v1Cache)
+	}
+
 	return dst
+}
+
+func (m *v1tov2) migratePDP(src *v1.PDP, v1Cache v1.Cache) *v2.PDPClient {
+	pdp := &v2.PDPClient{
+		Enabled:       true,
+		Addr:          src.Addr,
+		Timeout:       src.Timeout,
+		ObjectType:    src.ObjectType,
+		ResourceField: src.ResourceField,
+	}
+
+	if src.CacheTTL > 0 {
+		inmemWithRedisID, _ := m.defaultCacheIDs(v1Cache)
+		pdp.Cache = &v2.HandlerCache{
+			ID:  inmemWithRedisID,
+			TTL: m.migrateTTL(src.CacheTTL, v1DefaultPDPCacheTTL),
+		}
+	}
+
+	return pdp
 }
 
 func (m *v1tov2) migrateBackoff(initialInterval, maxInterval time.Duration) *v2.Backoff {

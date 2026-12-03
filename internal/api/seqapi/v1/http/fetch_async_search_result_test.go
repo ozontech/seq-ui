@@ -11,6 +11,7 @@ import (
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
+	"github.com/ozontech/seq-ui/internal/app/types"
 	mock_asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches/mock"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
@@ -444,6 +445,43 @@ func TestServeFetchAsyncSearchResult(t *testing.T) {
 				Handler: api.serveFetchAsyncSearchResult,
 				Want:    tt.want,
 				WantErr: tt.wantErr,
+			})
+		})
+	}
+}
+
+func TestServeFetchAsyncSearchResultErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+	}{
+		{name: "invalid request", err: types.NewErrInvalidRequestField("resources"), wantStatus: http.StatusBadRequest},
+		{name: "unauthenticated", err: types.ErrUnauthenticated, wantStatus: http.StatusUnauthorized},
+		{name: "permission denied", err: types.NewErrPermissionDenied("fetch"), wantStatus: http.StatusForbidden},
+		{name: "internal error", err: errSomethingWrong, wantStatus: http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			svcMock := mock_asyncsearches.NewMockService(ctrl)
+			svcMock.EXPECT().
+				FetchAsyncSearchResult(gomock.Any(), gomock.Any()).
+				Return(nil, tt.err)
+
+			api := setupTestAPI(test.APITestData{Mocks: test.Mocks{AsyncSearchesSvc: svcMock}})
+			httputil.DoTestHTTPEx(t, httputil.TestDataHTTPEx[fetchAsyncSearchResultRequest, fetchAsyncSearchResultResponse]{
+				Method: http.MethodPost,
+				Target: "/seqapi/v1/async_search/fetch",
+				Req: fetchAsyncSearchResultRequest{
+					SearchID: testSearchID,
+					Limit:    1,
+				},
+				Handler:    api.serveFetchAsyncSearchResult,
+				NoResp:     true,
+				WantErr:    true,
+				WantStatus: tt.wantStatus,
 			})
 		})
 	}
