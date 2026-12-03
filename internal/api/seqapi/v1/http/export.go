@@ -88,7 +88,7 @@ func (a *API) serveExport(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
 	if params.exportLimiter.Limited(userStr) {
 		metric.ServerExportRequestLimits.Inc()

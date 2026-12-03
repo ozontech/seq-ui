@@ -8,21 +8,22 @@ import (
 	"google.golang.org/grpc/status"
 
 	"github.com/ozontech/seq-ui/internal/api/grpcutil"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
 )
 
 func (a *API) GetAsyncSearchesList(ctx context.Context, req *seqapi.GetAsyncSearchesListRequest) (*seqapi.GetAsyncSearchesListResponse, error) {
-	if a.asyncSearchesByEnv == nil {
+	env := types.GetEnvKey(ctx)
+	svc := a.getParams(env).asyncSvc
+
+	if svc == nil {
 		return nil, status.Error(codes.Unimplemented, types.ErrAsyncSearchesDisabled.Error())
 	}
 
 	ctx, span := tracing.StartSpan(ctx, "seqapi_v1_get_async_searches_list")
 	defer span.End()
-
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
 
 	attributes := []attribute.KeyValue{
 		{
@@ -51,7 +52,7 @@ func (a *API) GetAsyncSearchesList(ctx context.Context, req *seqapi.GetAsyncSear
 	}
 	span.SetAttributes(attributes...)
 
-	if err := checkLimitOffset(req.Limit, req.Offset); err != nil {
+	if err := common.CheckLimitOffset(req.Limit, req.Offset); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 

@@ -9,6 +9,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/metric"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
@@ -27,17 +28,16 @@ import (
 //	@Security	bearer
 func (a *API) serveExportAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	wr := httputil.NewWriter(w)
+	env := types.GetEnvKey(r.Context())
+	svc := a.getParams(env).asyncSvc
 
-	if a.asyncSearchesByEnv == nil {
+	if svc == nil {
 		wr.Error(types.ErrAsyncSearchesDisabled, http.StatusBadRequest)
 		return
 	}
 
 	ctx, span := tracing.StartSpan(r.Context(), "seqapi_v1_export_async_search_http")
 	defer span.End()
-
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
 
 	userStr := "_"
 	if userName, err := types.GetUserKey(ctx); err == nil {
@@ -81,12 +81,12 @@ func (a *API) serveExportAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attributes...)
 
-	if err := checkUUID(httpReq.SearchID); err != nil {
+	if err := common.CheckUUID(httpReq.SearchID, "search_id"); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
 
-	if err := checkLimitOffset(httpReq.Limit, httpReq.Offset); err != nil {
+	if err := common.CheckLimitOffset(httpReq.Limit, httpReq.Offset); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}

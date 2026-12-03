@@ -3,7 +3,6 @@ package mw
 import (
 	"context"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -255,7 +254,7 @@ func GRPCEnvInterceptor(resolver EnvResolver) grpc.UnaryServerInterceptor {
 		ctx context.Context, req any, info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,
 	) (resp any, err error) {
-		svc, method, err := parseGRPCFullMethod(info.FullMethod)
+		svc, _, err := parseGRPCFullMethod(info.FullMethod)
 		if err != nil {
 			msg := "failed to parse gRPC FullMethod"
 			logger.Error(msg, zap.Error(err))
@@ -269,13 +268,7 @@ func GRPCEnvInterceptor(resolver EnvResolver) grpc.UnaryServerInterceptor {
 			}
 		}
 
-		api := svc
-		// async search methods are part of SeqAPIService, but have own envs
-		if svc == "SeqAPIService" && strings.Contains(method, "AsyncSearch") {
-			api = "async_search"
-		}
-
-		env, err := resolver.resolve(api, reqEnv)
+		env, err := resolver.resolve(svc, reqEnv)
 		if err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}

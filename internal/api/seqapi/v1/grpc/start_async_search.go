@@ -15,15 +15,15 @@ import (
 )
 
 func (a *API) StartAsyncSearch(ctx context.Context, req *seqapi.StartAsyncSearchRequest) (*seqapi.StartAsyncSearchResponse, error) {
-	if a.asyncSearchesByEnv == nil {
+	env := types.GetEnvKey(ctx)
+	svc := a.getParams(env).asyncSvc
+
+	if svc == nil {
 		return nil, status.Error(codes.Unimplemented, types.ErrAsyncSearchesDisabled.Error())
 	}
 
 	ctx, span := tracing.StartSpan(ctx, "seqapi_v1_start_async_search")
 	defer span.End()
-
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
 
 	attributes := []attribute.KeyValue{
 		{
