@@ -304,17 +304,16 @@ func (m *v1tov2) migrateRedis(src *v1.Redis, withInmemID string) *v2.Redis {
 
 func (m *v1tov2) migrateHandlers(src *v1.Handlers, server *v1.Server) v2.Handlers {
 	return v2.Handlers{
-		SeqAPI:      m.migrateSeqAPI(&src.SeqAPI, server.Cache),
-		AsyncSearch: m.migrateAsyncSearch(&src.AsyncSearch, &src.SeqAPI),
+		SeqAPI:      m.migrateSeqAPI(&src.SeqAPI, &src.AsyncSearch, server.Cache),
 		ErrorGroups: m.migrateErrorGroups(&src.ErrorGroups, server.CH),
 		Admin:       m.migrateAdmin(src.Admin, server.Cache),
 		MassExport:  m.migrateMassExport(src.MassExport, &src.SeqAPI),
 	}
 }
 
-func (m *v1tov2) migrateSeqAPI(src *v1.SeqAPI, v1Cache v1.Cache) v2.SeqAPI {
+func (m *v1tov2) migrateSeqAPI(src *v1.SeqAPI, srcAsync *v1.AsyncSearch, v1Cache v1.Cache) v2.SeqAPI {
 	dst := v2.SeqAPI{
-		Options:    m.migrateSeqAPIOptions(src.SeqAPIOptions, v1Cache),
+		Options:    m.migrateSeqAPIOptions(src.SeqAPIOptions, srcAsync, v1Cache),
 		DefaultEnv: src.DefaultEnv,
 	}
 
@@ -329,7 +328,7 @@ func (m *v1tov2) migrateSeqAPI(src *v1.SeqAPI, v1Cache v1.Cache) v2.SeqAPI {
 		// options are merged into env options, so only seq_db_id is set
 		options := &v2.SeqAPIOptions{}
 		if envCfg.Options != nil {
-			migratedOpts := m.migrateSeqAPIOptions(envCfg.Options, v1Cache)
+			migratedOpts := m.migrateSeqAPIOptions(envCfg.Options, srcAsync, v1Cache)
 			options = &migratedOpts
 		}
 		options.SeqDBID = envCfg.SeqDB
@@ -339,7 +338,7 @@ func (m *v1tov2) migrateSeqAPI(src *v1.SeqAPI, v1Cache v1.Cache) v2.SeqAPI {
 	return dst
 }
 
-func (m *v1tov2) migrateSeqAPIOptions(src *v1.SeqAPIOptions, v1Cache v1.Cache) v2.SeqAPIOptions {
+func (m *v1tov2) migrateSeqAPIOptions(src *v1.SeqAPIOptions, srcAsync *v1.AsyncSearch, v1Cache v1.Cache) v2.SeqAPIOptions {
 	if src == nil {
 		src = &v1.SeqAPIOptions{}
 	}
@@ -376,6 +375,13 @@ func (m *v1tov2) migrateSeqAPIOptions(src *v1.SeqAPIOptions, v1Cache v1.Cache) v
 		dst.Caches.Fields = &v2.HandlerCache{
 			ID:  v2.DefaultInmemID,
 			TTL: src.FieldsCacheTTL,
+		}
+	}
+
+	if len(srcAsync.AdminUsers) > 0 || srcAsync.ListQueryLengthLimit > 0 {
+		dst.AsyncSearch = &v2.AsyncSearchOptions{
+			AdminUsers:           srcAsync.AdminUsers,
+			ListQueryLengthLimit: srcAsync.ListQueryLengthLimit,
 		}
 	}
 
@@ -468,21 +474,6 @@ func (m *v1tov2) migrateErrorGroups(src *v1.ErrorGroups, ch *v1.CH) *v2.ErrorGro
 				Release: src.LogTagsMapping.Release,
 			},
 			QueryFilter: src.QueryFilter,
-		},
-	}
-}
-
-func (m *v1tov2) migrateAsyncSearch(src *v1.AsyncSearch, seqAPI *v1.SeqAPI) *v2.AsyncSearch {
-	seqDBID := v2.DefaultSeqDBClientID
-	if len(seqAPI.Envs) > 0 {
-		seqDBID = seqAPI.Envs[seqAPI.DefaultEnv].SeqDB
-	}
-
-	return &v2.AsyncSearch{
-		Options: v2.AsyncSearchOptions{
-			SeqDBID:              seqDBID,
-			AdminUsers:           src.AdminUsers,
-			ListQueryLengthLimit: src.ListQueryLengthLimit,
 		},
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -24,14 +26,13 @@ import (
 	massexport_v1 "github.com/ozontech/seq-ui/internal/api/massexport/v1"
 	seqapi_v1 "github.com/ozontech/seq-ui/internal/api/seqapi/v1"
 	userprofile_v1 "github.com/ozontech/seq-ui/internal/api/userprofile/v1"
-	"github.com/ozontech/seq-ui/internal/app/config/loader"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/config/watcher"
 	"github.com/ozontech/seq-ui/internal/app/server"
 	"github.com/ozontech/seq-ui/internal/pkg/cache"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/repository"
 	"github.com/ozontech/seq-ui/internal/pkg/service/admin"
-	asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches"
 	"github.com/ozontech/seq-ui/internal/pkg/service/dashboards"
 	"github.com/ozontech/seq-ui/internal/pkg/service/errorgroups"
 	"github.com/ozontech/seq-ui/internal/pkg/service/massexport"
@@ -72,21 +73,31 @@ func run(ctx context.Context, configPaths []string) {
 		configPaths = append(configPaths, defaultConfig)
 	}
 
-	cfg, err := loader.FromFiles(configPaths)
-	if err != nil {
-		logger.Fatal("failed to read config", zap.Error(err))
-	}
-
 	if err := tracing.Init(); err != nil {
 		logger.Error("failed to init tracing", zap.Error(err))
 	}
 
-	registrar := initApp(ctx, cfg)
+	cfgWatcher, err := initConfigWatcher(configPaths)
+	if err != nil {
+		logger.Fatal("failed to init config watcher", zap.Error(err))
+	}
+
+	cfg := cfgWatcher.Config()
+
+	registrar := initApp(ctx, cfg, cfgWatcher)
 
 	serv, err := server.New(ctx, cfg, registrar)
 	if err != nil {
 		logger.Fatal("failed to init servers", zap.Error(err))
 	}
+
+	cfgWatcher.AddOnChange(func(cfg *config.Config) {
+		logger.Info("start reloading server")
+
+		serv.Reload(cfg)
+	})
+
+	go cfgWatcher.Run(ctx)
 
 	// Run launches configured grpc/http servers and debug server. On successful
 	// shutdown http.ErrServerClosed is returned because of http.Server.Serve.
@@ -95,7 +106,7 @@ func run(ctx context.Context, configPaths []string) {
 	}
 }
 
-func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
+func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.ConfigWatcher) *api.Registrar {
 	logger.Info("initializing caches")
 	if err := cache.Init(ctx, &cfg.Cache); err != nil {
 		logger.Fatal("failed to init caches", zap.Error(err))
@@ -130,10 +141,10 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	var (
-		adminV1          *admin_v1.Admin
-		userProfileV1    *userprofile_v1.UserProfile
-		dashboardsV1     *dashboards_v1.Dashboards
-		asyncSearchesSvc map[string]asyncsearches.Service
+		adminV1       *admin_v1.Admin
+		userProfileV1 *userprofile_v1.UserProfile
+		dashboardsV1  *dashboards_v1.Dashboards
+		asyncRepo     repository.AsyncSearches
 	)
 	if db != nil {
 		repo := repository.New(db, cfg.DB.RequestTimeout)
@@ -146,10 +157,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 		logger.Info("initializing dashboards")
 		dashboardsV1 = dashboards_v1.New(dashboardsSvc)
 
-		if cfg.Handlers.AsyncSearch != nil {
-			logger.Info("initializing async search")
-			asyncSearchesSvc = asyncsearches.New(ctx, cfg.Handlers.AsyncSearch, repo.AsyncSearches, seqDBClients)
-		}
+		asyncRepo = repo.AsyncSearches
 
 		if cfg.Handlers.Admin != nil {
 			logger.Info("initializing admin")
@@ -159,7 +167,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	logger.Info("initializing seqapi")
-	seqApiV1 := seqapi_v1.New(&cfg.Handlers.SeqAPI, seqDBClients, asyncSearchesSvc)
+	seqApiV1 := seqapi_v1.New(ctx, &cfg.Handlers.SeqAPI, seqDBClients, asyncRepo)
 
 	var errorGroupsV1 *errorgroups_v1.ErrorGroups
 	if cfg.Handlers.ErrorGroups != nil {
@@ -167,6 +175,27 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 		errorGroupsSvc := errorgroups.New(cfg.Handlers.ErrorGroups, &cfg.Clients, chClients)
 		errorGroupsV1 = errorgroups_v1.New(errorGroupsSvc)
 	}
+
+	cfgWatcher.AddOnChange(func(cfg *config.Config) {
+		logger.Info("start reloading seq-db clients")
+
+		seqDBClients, err := initSeqDBClients(ctx, cfg)
+		if err != nil {
+			logger.Error("failed to reload seq-db clients", zap.Error(err))
+			return
+		}
+
+		seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
+
+		if massExportV1 != nil {
+			svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+			if err != nil {
+				logger.Error("failed to reload mass export", zap.Error(err))
+				return
+			}
+			massExportV1.Reload(svcs)
+		}
+	})
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)
 }
@@ -275,4 +304,22 @@ func createClickHouseClient(ctx context.Context, cfg *config.CHClient) (driver.C
 	}
 
 	return conn, nil
+}
+
+const (
+	configWatcherIntervalEnv     = "CONFIG_WATCHER_INTERVAL"
+	configWatcherDefaultInterval = time.Minute
+)
+
+func initConfigWatcher(paths []string) (*watcher.ConfigWatcher, error) {
+	watcherInterval := configWatcherDefaultInterval
+	if val, ok := os.LookupEnv(configWatcherIntervalEnv); ok {
+		dur, err := time.ParseDuration(val)
+		if err != nil {
+			return nil, err
+		}
+		watcherInterval = dur
+	}
+
+	return watcher.NewConfigWatcher(paths, watcherInterval)
 }

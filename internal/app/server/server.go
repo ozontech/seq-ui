@@ -37,3 +37,7 @@ func New(ctx context.Context, cfg *config.Config, registrar *api.Registrar) (*Se
 
 	return s, nil
 }
+
+func (s *Server) Reload(cfg *config.Config) {
+	s.envResolver.Reload(&cfg.Handlers)
+}

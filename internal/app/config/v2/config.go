@@ -140,6 +140,9 @@ import (
 //       system_fields:
 //         - name:
 //           type:
+//       async_search:
+//         admin_users:
+//         list_query_length_limit:
 //     envs:
 //       <env_name>: # same as root options
 //     default_env:
@@ -179,14 +182,6 @@ import (
 // 		   delay_backoff:
 //           initial_interval:
 //           max_interval:
-//     envs:
-//       <env_name>: # same as root options
-//     default_env:
-//   async_search:
-//     options:
-//       seq_db_id:
-//       admin_users:
-//       list_query_length_limit:
 //     envs:
 //       <env_name>: # same as root options
 //     default_env:
@@ -457,7 +452,6 @@ type Clients struct {
 type Handlers struct {
 	SeqAPI      SeqAPI       `yaml:"seq_api"`
 	MassExport  *MassExport  `yaml:"mass_export,omitempty"`
-	AsyncSearch *AsyncSearch `yaml:"async_search,omitempty"`
 	ErrorGroups *ErrorGroups `yaml:"error_groups,omitempty"`
 	Admin       *Admin       `yaml:"admin,omitempty"`
 }
@@ -485,12 +479,13 @@ type SeqAPI struct {
 }
 
 type SeqAPIOptions struct {
-	SeqDBID      string       `yaml:"seq_db_id,omitempty"`
-	Limits       SeqAPILimits `yaml:"limits,omitempty"`
-	Caches       SeqAPICaches `yaml:"caches,omitempty"`
-	Masking      *Masking     `yaml:"masking,omitempty"`
-	PinnedFields []Field      `yaml:"pinned_fields,omitempty"`
-	SystemFields []Field      `yaml:"system_fields,omitempty"`
+	SeqDBID      string              `yaml:"seq_db_id,omitempty"`
+	Limits       SeqAPILimits        `yaml:"limits,omitempty"`
+	Caches       SeqAPICaches        `yaml:"caches,omitempty"`
+	Masking      *Masking            `yaml:"masking,omitempty"`
+	PinnedFields []Field             `yaml:"pinned_fields,omitempty"`
+	SystemFields []Field             `yaml:"system_fields,omitempty"`
+	AsyncSearch  *AsyncSearchOptions `yaml:"async_search,omitempty"`
 }
 
 type SeqAPILimits struct {
@@ -562,14 +557,7 @@ type ErrorGroupsOptions struct {
 	QueryFilter    map[string]string `yaml:"query_filter,omitempty"`
 }
 
-type AsyncSearch struct {
-	Options    AsyncSearchOptions             `yaml:"options"`
-	Envs       map[string]*AsyncSearchOptions `yaml:"envs,omitempty"`
-	DefaultEnv string                         `yaml:"default_env,omitempty"`
-}
-
 type AsyncSearchOptions struct {
-	SeqDBID              string   `yaml:"seq_db_id,omitempty"`
 	AdminUsers           []string `yaml:"admin_users,omitempty"`
 	ListQueryLengthLimit int      `yaml:"list_query_length_limit,omitempty"`
 }

@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	V1 = 1
-	V2 = 2
+	V1 int = iota + 1
+	V2
 )
 
 var ErrAlreadyLatestConfigVersion = errors.New("config is already at the latest schema version")
@@ -26,6 +26,21 @@ type configMeta struct {
 
 // FromFiles merges configs from config paths and parses the result.
 func FromFiles(cfgPaths []string) (*v2.Config, error) {
+	raw, err := FromFilesRaw(cfgPaths)
+	if err != nil {
+		return nil, err
+	}
+
+	cfg, err := Parse(raw)
+	if err != nil {
+		return nil, err
+	}
+
+	return cfg, nil
+}
+
+// FromFilesRaw merges configs from config paths and returns raw result.
+func FromFilesRaw(cfgPaths []string) ([]byte, error) {
 	root, version, err := mergeFiles(cfgPaths)
 	if err != nil {
 		return nil, err
@@ -39,7 +54,7 @@ func FromFiles(cfgPaths []string) (*v2.Config, error) {
 		}
 		cfgV1, err := decode[v1.Config](cfgBytes, true)
 		if err != nil {
-			return nil, fmt.Errorf("parse config v1: %w", err)
+			return nil, fmt.Errorf("decode config v1: %w", err)
 		}
 		cfgBytes, err = encode(migrate.V1ToV2(cfgV1))
 		if err != nil {
@@ -61,9 +76,14 @@ func FromFiles(cfgPaths []string) (*v2.Config, error) {
 		return nil, fmt.Errorf("marshal config: %w", err)
 	}
 
-	cfg, err := decode[v2.Config](cfgBytes, true)
+	return cfgBytes, nil
+}
+
+// Parse parses raw bytes to result struct and validates it.
+func Parse(raw []byte) (*v2.Config, error) {
+	cfg, err := decode[v2.Config](raw, true)
 	if err != nil {
-		return nil, fmt.Errorf("parse config v2: %w", err)
+		return nil, fmt.Errorf("decode config v2: %w", err)
 	}
 
 	fnc.ApplyFuncs(&cfg)

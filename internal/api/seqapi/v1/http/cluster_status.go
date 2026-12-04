@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
@@ -25,7 +26,15 @@ func (a *API) serveStatus(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	wr := httputil.NewWriter(w)
-	params := a.paramsByEnv[types.GetEnvKey(ctx)]
+	env := types.GetEnvKey(ctx)
+
+	attributes := []attribute.KeyValue{}
+	if env != "" {
+		attributes = append(attributes, attribute.String("env", env))
+	}
+	span.SetAttributes(attributes...)
+
+	params := a.getParams(env)
 
 	resp, err := params.client.Status(ctx, &seqapi.StatusRequest{})
 	if err != nil {

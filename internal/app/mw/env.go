@@ -20,7 +20,11 @@ type EnvResolver map[string]handlerEnvs
 // NewEnvResolver collects envs of handlers that support envs.
 func NewEnvResolver(handlers *config.Handlers) EnvResolver {
 	r := EnvResolver{}
+	r.Reload(handlers)
+	return r
+}
 
+func (r EnvResolver) Reload(handlers *config.Handlers) {
 	seqAPIEnvs := handlerEnvs{DefaultEnv: handlers.SeqAPI.DefaultEnv, Envs: envNames(handlers.SeqAPI.Envs)}
 	r["seqapi"], r["SeqAPIService"] = seqAPIEnvs, seqAPIEnvs
 
@@ -36,14 +40,10 @@ func NewEnvResolver(handlers *config.Handlers) EnvResolver {
 		envs := handlerEnvs{DefaultEnv: h.DefaultEnv, Envs: envNames(h.Envs)}
 		r["admin"], r["AdminService"] = envs, envs
 	}
-	if h := handlers.AsyncSearch; h != nil {
-		r["async_search"] = handlerEnvs{DefaultEnv: h.DefaultEnv, Envs: envNames(h.Envs)}
-	}
-	return r
 }
 
-func (resolver EnvResolver) resolve(api, env string) (string, error) {
-	handler, ok := resolver[api]
+func (r EnvResolver) resolve(api, env string) (string, error) {
+	handler, ok := r[api]
 	if !ok || len(handler.Envs) == 0 {
 		return "", nil
 	}

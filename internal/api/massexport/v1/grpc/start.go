@@ -17,7 +17,7 @@ func (a *API) Start(ctx context.Context, req *massexport_v1.StartRequest) (*mass
 	defer span.End()
 
 	env := types.GetEnvKey(ctx)
-	svc := a.serviceByEnv[env]
+	svc := a.getSvc(env)
 	from := req.GetFrom().AsTime()
 	to := req.GetTo().AsTime()
 

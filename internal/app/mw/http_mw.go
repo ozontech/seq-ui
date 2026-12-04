@@ -281,16 +281,11 @@ func HTTPProcessHeadersInterceptor() func(next http.Handler) http.Handler {
 func HTTPEnvInterceptor(resolver EnvResolver) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, r *http.Request) {
-			uriApi, _, uriMethod, err := parseURI(r.RequestURI)
+			uriApi, _, _, err := parseURI(r.RequestURI)
 			if err != nil {
 				logger.Error("failed to parse URI", zap.Error(err))
 				http.NotFound(w, r)
 				return
-			}
-
-			// async search routes are part of seqapi, but have own envs
-			if uriApi == "seqapi" && uriMethod == "async_search" {
-				uriApi = "async_search"
 			}
 
 			env, err := resolver.resolve(uriApi, r.URL.Query().Get("env"))

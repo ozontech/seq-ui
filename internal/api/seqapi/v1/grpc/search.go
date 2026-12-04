@@ -8,8 +8,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/aggregation_ts"
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -77,18 +76,18 @@ func (a *API) Search(ctx context.Context, req *seqapi.SearchRequest) (*seqapi.Se
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
-	if err := api_error.CheckSearchLimit(req.Limit, params.options.Limits.MaxSearchLimit); err != nil {
+	if err := common.CheckSearchLimit(req.Limit, params.options.Limits.MaxSearchLimit); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	if err := api_error.CheckAggregationsCount(len(req.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
+	if err := common.CheckAggregationsCount(len(req.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	if err := api_error.CheckForOffsetConflict(req.Offset, req.OffsetId); err != nil {
+	if err := common.CheckForOffsetConflict(req.Offset, req.OffsetId); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
-	if err := api_error.CheckSearchOffsetLimit(req.Offset, params.options.Limits.MaxSearchOffset); err != nil {
+	if err := common.CheckSearchOffsetLimit(req.Offset, params.options.Limits.MaxSearchOffset); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
@@ -97,7 +96,7 @@ func (a *API) Search(ctx context.Context, req *seqapi.SearchRequest) (*seqapi.Se
 		if agg.Interval == nil {
 			continue
 		}
-		if err := api_error.CheckAggregationTsInterval(*agg.Interval, fromRaw, toRaw,
+		if err := common.CheckAggregationTsInterval(*agg.Interval, fromRaw, toRaw,
 			params.options.Limits.MaxBucketsPerAggregationTs,
 		); err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -112,7 +111,7 @@ func (a *API) Search(ctx context.Context, req *seqapi.SearchRequest) (*seqapi.Se
 	if resp.Total > params.options.Limits.MaxSearchTotal {
 		resp.Error = &seqapi.Error{
 			Code:    seqapi.ErrorCode_ERROR_CODE_QUERY_TOO_HEAVY,
-			Message: api_error.ErrQueryTooHeavy.Error(),
+			Message: common.ErrQueryTooHeavy.Error(),
 		}
 	}
 
@@ -122,7 +121,7 @@ func (a *API) Search(ctx context.Context, req *seqapi.SearchRequest) (*seqapi.Se
 		}
 	}
 
-	err = aggregation_ts.NormalizeBuckets(req.Aggregations, resp.Aggregations)
+	err = common.NormalizeAggTsBuckets(req.Aggregations, resp.Aggregations)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}

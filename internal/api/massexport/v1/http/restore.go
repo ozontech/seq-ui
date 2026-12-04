@@ -27,7 +27,7 @@ func (a *API) serveRestore(w http.ResponseWriter, r *http.Request) {
 
 	wr := httputil.NewWriter(w)
 	env := types.GetEnvKey(ctx)
-	svc := a.serviceByEnv[env]
+	svc := a.getSvc(env)
 
 	var httpReq restoreRequest
 	if err := json.NewDecoder(r.Body).Decode(&httpReq); err != nil {
