@@ -19,6 +19,14 @@ type TimeRange struct {
 	To   time.Time
 }
 
+type ExecuteRequest struct {
+	Steps            []Step
+	Env              string
+	TimeRange        TimeRange
+	InputDefinitions []RunInputDefinition
+	Inputs           map[string]string
+}
+
 type RunResult struct {
 	Status string
 	Steps  []StepResult
@@ -79,15 +87,22 @@ type execution struct {
 	tables []Table
 }
 
-func (s *service) Execute(ctx context.Context, steps []Step, env string, window TimeRange) (*RunResult, error) {
-	e, ok := s.envs[env]
-	if !ok {
-		return nil, fmt.Errorf("unknown search env %q", env)
+func (s *service) Execute(ctx context.Context, req *ExecuteRequest) (*RunResult, error) {
+	if req == nil {
+		return nil, errors.New("execute request is required")
 	}
-	if err := window.validate(); err != nil {
+	e, ok := s.envs[req.Env]
+	if !ok {
+		return nil, fmt.Errorf("unknown search env %q", req.Env)
+	}
+	if err := req.TimeRange.validate(); err != nil {
 		return nil, err
 	}
-	plan, err := prepareSteps(steps, window, e.envLimits.MaxSearchLimit)
+	inputs, err := resolveInputs(req.InputDefinitions, req.Inputs)
+	if err != nil {
+		return nil, err
+	}
+	plan, err := prepareSteps(req.Steps, req.TimeRange, e.envLimits.MaxSearchLimit, inputs)
 	if err != nil {
 		return nil, err
 	}
@@ -113,7 +128,7 @@ func (s *service) Execute(ctx context.Context, steps []Step, env string, window 
 		}
 		state.Status = "succeeded"
 		state.Summary.RowsOut = int64(len(table.Rows))
-		if step.lastConsumerStep == 0 || steps[i].ReturnResult {
+		if step.lastConsumerStep == 0 || req.Steps[i].ReturnResult {
 			state.Table = &table
 		}
 		if step.lastConsumerStep != 0 {

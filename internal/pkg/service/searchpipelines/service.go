@@ -10,7 +10,7 @@ import (
 )
 
 type Service interface {
-	Execute(ctx context.Context, steps []Step, env string, window TimeRange) (*RunResult, error)
+	Execute(ctx context.Context, req *ExecuteRequest) (*RunResult, error)
 }
 
 type service struct {

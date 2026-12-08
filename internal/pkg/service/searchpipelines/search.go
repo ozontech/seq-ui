@@ -83,7 +83,9 @@ func prepareSearch(params map[string]string, window TimeRange, maxEnvLimit int32
 	return search, nil
 }
 
-func (s searchCommand) sources() []int { return nil }
+func (s searchCommand) sources() []int {
+	return nil
+}
 
 func (s searchCommand) execute(ctx context.Context, run *execution, summary *StepSummary) (Table, error) {
 	summary.Search = &SearchSummary{Count: 1, Attempts: 1}
