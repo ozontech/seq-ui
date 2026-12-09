@@ -54,6 +54,10 @@ func prepareSteps(steps []Step, window TimeRange, maxEnvLimit int32, inputs map[
 			cmd, err = prepareSort(step.Params)
 		case "dedup":
 			cmd, err = prepareDedup(step.Params)
+		case "keep_fields", "ignore_fields":
+			cmd, err = prepareFieldSelection(step.Params, step.Command == "keep_fields")
+		case "rename":
+			cmd, err = prepareRename(step.Params)
 		default:
 			err = validationError("UNKNOWN_COMMAND", "unknown command %q", step.Command)
 		}
