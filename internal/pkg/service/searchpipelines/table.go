@@ -2,6 +2,7 @@ package searchpipelines
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json/jsontext"
 	"maps"
 	"slices"
@@ -24,11 +25,16 @@ type Row struct {
 	SourceEventIDs []string          `json:"source_event_ids"`
 }
 
+func appendTupleValue(dst []byte, token string) []byte {
+	dst = binary.AppendUvarint(dst, uint64(len(token))+1)
+	return append(dst, token...)
+}
+
 func (s *searchCommand) resultTable(ctx context.Context, events []*seqapi.Event, masker *mask.Masker, source Table, tuples map[string][]int) (Table, error) {
 	fields := map[string]struct{}{"__event.id": {}, "__event.time": {}}
 	for _, field := range s.carryFields {
 		if _, ok := fields[field]; ok {
-			return Table{}, carryCollision(field)
+			return Table{}, fieldCollision("search", field)
 		}
 		fields[field] = struct{}{}
 	}
@@ -51,7 +57,7 @@ func (s *searchCommand) resultTable(ctx context.Context, events []*seqapi.Event,
 		}
 		for _, field := range s.carryFields {
 			if _, ok := row.Data[field]; ok {
-				return Table{}, carryCollision(field)
+				return Table{}, fieldCollision("search", field)
 			}
 		}
 		match, err := s.matchesFilters(row)
@@ -94,9 +100,9 @@ func (s *searchCommand) resultTable(ctx context.Context, events []*seqapi.Event,
 	return table, nil
 }
 
-func carryCollision(field string) *ExecutionError {
+func fieldCollision(command, field string) *ExecutionError {
 	return &ExecutionError{Code: "command_error", Details: map[string]string{
-		"command": "search",
+		"command": command,
 		"reason":  "field_collision",
 		"field":   field,
 	}}
@@ -112,13 +118,44 @@ func carryRow(event, source Row, fields []string, cloneData bool) Row {
 			event.Data[field] = raw
 		}
 	}
-	id := event.SourceEventIDs[0]
-	pos, found := slices.BinarySearch(source.SourceEventIDs, id)
-	event.SourceEventIDs = source.SourceEventIDs
-	if !found {
-		event.SourceEventIDs = slices.Insert(slices.Clip(event.SourceEventIDs), pos, id)
-	}
+	event.SourceEventIDs = mergeEventIDs(event.SourceEventIDs, source.SourceEventIDs)
 	return event
+}
+
+func mergeEventIDs(left, right []string) []string {
+	if len(left) > len(right) {
+		left, right = right, left
+	}
+	switch len(left) {
+	case 0:
+		return right
+	case 1:
+		pos, found := slices.BinarySearch(right, left[0])
+		if found {
+			return right
+		}
+		return slices.Insert(slices.Clip(right), pos, left[0])
+	}
+	if slices.Equal(left, right) {
+		return right
+	}
+	ids := make([]string, 0, len(left)+len(right))
+	for len(left) > 0 && len(right) > 0 {
+		switch strings.Compare(left[0], right[0]) {
+		case -1:
+			ids = append(ids, left[0])
+			left = left[1:]
+		case 1:
+			ids = append(ids, right[0])
+			right = right[1:]
+		default:
+			ids = append(ids, left[0])
+			left = left[1:]
+			right = right[1:]
+		}
+	}
+	ids = append(ids, left...)
+	return append(ids, right...)
 }
 
 func rowFromEvent(event *seqapi.Event, masker *mask.Masker) (Row, *ExecutionError) {

@@ -52,11 +52,7 @@ func (c renameCommand) execute(ctx context.Context, run *execution, summary *Ste
 			continue
 		}
 		if c.destinations[name] {
-			return Table{}, &ExecutionError{Code: "command_error", Details: map[string]string{
-				"command": "rename",
-				"reason":  "field_collision",
-				"field":   name,
-			}}
+			return Table{}, fieldCollision("rename", name)
 		}
 		names[name] = name
 	}

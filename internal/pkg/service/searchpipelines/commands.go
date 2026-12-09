@@ -54,6 +54,8 @@ func prepareSteps(steps []Step, window TimeRange, maxEnvLimit int32, inputs map[
 			cmd, err = prepareSort(step.Params)
 		case "dedup":
 			cmd, err = prepareDedup(step.Params)
+		case "join":
+			cmd, err = prepareJoin(step.Params)
 		case "keep_fields", "ignore_fields":
 			cmd, err = prepareFieldSelection(step.Params, step.Command == "keep_fields")
 		case "rename":
@@ -149,7 +151,7 @@ func (r stepRef) sources() []int {
 
 func (r stepRef) sourceTable(run *execution, summary *StepSummary) Table {
 	input := run.tables[r.Step-1]
-	summary.RowsIn = int64(len(input.Rows))
+	summary.RowsIn += int64(len(input.Rows))
 	return input
 }
 

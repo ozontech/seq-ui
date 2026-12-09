@@ -44,6 +44,7 @@ type StepResult struct {
 type StepSummary struct {
 	RowsIn     int64
 	RowsOut    int64
+	Unmatched  *int64
 	DurationMS int64
 	Search     *SearchSummary
 }

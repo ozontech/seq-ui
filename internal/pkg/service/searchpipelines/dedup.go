@@ -2,7 +2,6 @@ package searchpipelines
 
 import (
 	"context"
-	"encoding/binary"
 	"errors"
 	"fmt"
 )
@@ -103,8 +102,7 @@ func appendTuple(dst []byte, row Row, fields []string) []byte {
 			dst = append(dst, 0)
 			continue
 		}
-		dst = binary.AppendUvarint(dst, uint64(len(token))+1)
-		dst = append(dst, token...)
+		dst = appendTupleValue(dst, token)
 	}
 	return dst
 }
