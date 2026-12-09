@@ -87,6 +87,8 @@ type execution struct {
 	tables []Table
 }
 
+var errNoInputValues = errors.New("no input values")
+
 func (s *service) Execute(ctx context.Context, req *ExecuteRequest) (*RunResult, error) {
 	if req == nil {
 		return nil, errors.New("execute request is required")
@@ -122,11 +124,16 @@ func (s *service) Execute(ctx context.Context, req *ExecuteRequest) (*RunResult,
 		if ctxErr := runContextError(ctx); ctxErr != nil {
 			err = ctxErr
 		}
-		if err != nil {
+		switch {
+		case err == nil:
+			state.Status = "succeeded"
+		case errors.Is(err, errNoInputValues):
+			state.Status = "skipped"
+			state.ReasonCode = "no_input_values"
+		default:
 			result.stop(i, err)
 			return result, nil
 		}
-		state.Status = "succeeded"
 		state.Summary.RowsOut = int64(len(table.Rows))
 		if step.lastConsumerStep == 0 || req.Steps[i].ReturnResult {
 			state.Table = &table

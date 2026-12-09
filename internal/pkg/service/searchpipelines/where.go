@@ -82,20 +82,13 @@ func (o *whereOperand) prepare(mode comparisonMode, inputs map[string]runInput) 
 		}
 		return nil
 	case o.RunInput != nil && o.Column == nil && o.Literal == nil:
-		name := *o.RunInput
-		input, ok := inputs[name]
-		if !ok {
-			return validationError("INVALID_REFERENCE", "unknown run input %q", name)
-		}
 		expected := string(mode)
 		if mode == timeMode {
 			expected = "timestamp"
 		}
-		if input.typ != expected {
-			return validationError("INVALID_PARAMETER_TYPE", "run input %q must be declared as %s", name, expected)
-		}
-		if input.value == "" {
-			return validationError("INVALID_INPUT", "missing referenced run input %q", name)
+		input, err := referencedInput(inputs, *o.RunInput, expected)
+		if err != nil {
+			return err
 		}
 		raw = input.value
 	case o.Literal != nil && o.Column == nil && o.RunInput == nil:

@@ -2,11 +2,9 @@ package searchpipelines
 
 import (
 	"context"
-	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -15,91 +13,135 @@ import (
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 )
 
-func (w TimeRange) validate() error {
-	if timestamppb.New(w.From).CheckValid() != nil || timestamppb.New(w.To).CheckValid() != nil {
-		return errors.New("time range must contain valid timestamps")
-	}
-	if w.To.Before(w.From) {
-		return errors.New("time range ends before it starts")
-	}
-	return nil
-}
-
 type searchCommand struct {
-	req       *seqapi.SearchRequest
-	selection string
+	query       string
+	limit       int32
+	order       seqapi.Order
+	selection   string
+	window      searchWindow
+	filters     []searchFilter
+	from        *searchSource
+	carryFields []string
 }
 
-func prepareSearch(params map[string]string, window TimeRange, maxEnvLimit int32) (searchCommand, error) {
-	req := &seqapi.SearchRequest{WithTotal: true}
-	search := searchCommand{req: req, selection: "complete"}
+func prepareSearch(params map[string]string, window TimeRange, maxEnvLimit int32, inputs map[string]runInput) (*searchCommand, error) {
+	search := &searchCommand{selection: "complete"}
 	order := "desc"
-	var explicitWindow *struct {
-		From *time.Time `json:"from"`
-		To   *time.Time `json:"to"`
-	}
-	var filters []jsontext.Value
-	var carryFields []string
+	var bounds *searchWindowParams
+	var filters []searchFilterParams
+	var from *searchSourceParams
 	if err := decodeParams(params, map[string]any{
-		"query":        &req.Query,
-		"limit":        &req.Limit,
+		"query":        &search.query,
+		"limit":        &search.limit,
 		"order":        &order,
 		"selection":    &search.selection,
-		"time_range":   &explicitWindow,
+		"time_range":   &bounds,
 		"filters":      &filters,
-		"carry_fields": &carryFields,
-	}); err != nil {
-		return search, err
+		"from_step":    &from,
+		"carry_fields": &search.carryFields,
+	}, "query", "limit"); err != nil {
+		return nil, err
 	}
 	switch {
-	case strings.TrimSpace(req.Query) == "":
-		return search, errors.New("query must contain text")
-	case req.Limit <= 0 || req.Limit > maxEnvLimit:
-		return search, fmt.Errorf("limit must be between 1 and %d", maxEnvLimit)
+	case strings.TrimSpace(search.query) == "":
+		return nil, errors.New("query must contain text")
+	case search.limit <= 0 || search.limit > maxEnvLimit:
+		return nil, fmt.Errorf("limit must be between 1 and %d", maxEnvLimit)
 	case search.selection != "complete" && search.selection != "top_n":
-		return search, errors.New("selection must be complete or top_n")
-	case len(filters) != 0 || len(carryFields) != 0:
-		return search, errors.New("search with filters or carry_fields is not supported yet")
+		return nil, errors.New("selection must be complete or top_n")
+	case from == nil && len(search.carryFields) != 0:
+		return nil, errors.New("carry_fields requires from_step")
 	}
 	switch order {
 	case "asc":
-		req.Order = seqapi.Order_ORDER_ASC
+		search.order = seqapi.Order_ORDER_ASC
 	case "desc":
-		req.Order = seqapi.Order_ORDER_DESC
+		search.order = seqapi.Order_ORDER_DESC
 	default:
-		return search, errors.New("order must be asc or desc")
+		return nil, errors.New("order must be asc or desc")
 	}
-	if explicitWindow != nil {
-		if explicitWindow.From == nil || explicitWindow.To == nil {
-			return search, errors.New("time_range requires both from and to")
-		}
-		window = TimeRange{From: *explicitWindow.From, To: *explicitWindow.To}
-		if err := window.validate(); err != nil {
-			return search, err
+	var err error
+	if from != nil {
+		search.from, err = from.prepare()
+		if err != nil {
+			return nil, err
 		}
 	}
-	req.From = timestamppb.New(window.From)
-	req.To = timestamppb.New(window.To)
+	seen := make(map[string]bool, len(search.carryFields))
+	for _, field := range search.carryFields {
+		if !validField(field) || seen[field] {
+			return nil, fmt.Errorf("invalid or duplicate carry field %q", field)
+		}
+		seen[field] = true
+	}
+	search.filters, err = prepareSearchFilters(filters, inputs)
+	if err != nil {
+		return nil, err
+	}
+	search.window, err = prepareSearchWindow(bounds, window, inputs)
+	if err != nil {
+		return nil, err
+	}
+	if search.selection == "top_n" && len(search.sources()) != 0 {
+		return nil, errors.New("top_n cannot reference previous steps")
+	}
 	return search, nil
 }
 
-func (s searchCommand) sources() []int {
-	return nil
+func (s *searchCommand) sources() []int {
+	var refs []int
+	if s.from != nil {
+		refs = append(refs, s.from.Step)
+	}
+	for _, boundary := range []searchBoundary{s.window.from, s.window.to} {
+		if boundary.field != nil {
+			refs = append(refs, boundary.field.Step)
+		}
+	}
+	return refs
 }
 
-func (s searchCommand) execute(ctx context.Context, run *execution, summary *StepSummary) (Table, error) {
-	summary.Search = &SearchSummary{Count: 1, Attempts: 1}
-	resp, err := run.env.client.Search(ctx, s.req)
+func (s *searchCommand) execute(ctx context.Context, run *execution, summary *StepSummary) (Table, error) {
+	summary.Search = &SearchSummary{}
+	var source Table
+	if s.from != nil {
+		source = s.from.sourceTable(run, summary)
+	}
+	query, tuples, err := s.buildQuery(ctx, source)
+	if err != nil {
+		return Table{}, err
+	}
+	window, hasWindow, err := s.window.resolve(ctx, run.tables)
+	if err != nil {
+		return Table{}, err
+	}
+	if query == "" || !hasWindow {
+		table, err := s.resultTable(ctx, nil, run.env.masker, source, nil)
+		if err != nil {
+			return Table{}, err
+		}
+		return table, errNoInputValues
+	}
+	req := &seqapi.SearchRequest{
+		Query:     query,
+		Limit:     s.limit,
+		Order:     s.order,
+		WithTotal: true,
+		From:      timestamppb.New(window.From),
+		To:        timestamppb.New(window.To),
+	}
+	summary.Search.Count, summary.Search.Attempts = 1, 1
+	resp, err := run.env.client.Search(ctx, req)
 	if err != nil {
 		return Table{}, upstreamError(err)
 	}
 	if err := s.checkResponse(ctx, resp, run.env.envLimits.MaxSearchTotal, summary.Search); err != nil {
 		return Table{}, err
 	}
-	return tableFromEvents(ctx, resp.Events, run.env.masker)
+	return s.resultTable(ctx, resp.Events, run.env.masker, source, tuples)
 }
 
-func (s searchCommand) checkResponse(ctx context.Context, resp *seqapi.SearchResponse, maxTotal int64, summary *SearchSummary) error {
+func (s *searchCommand) checkResponse(ctx context.Context, resp *seqapi.SearchResponse, maxTotal int64, summary *SearchSummary) error {
 	if resp == nil {
 		return &ExecutionError{Code: "upstream_error"}
 	}
@@ -110,7 +152,7 @@ func (s searchCommand) checkResponse(ctx context.Context, resp *seqapi.SearchRes
 		return &ExecutionError{Code: "upstream_error"}
 	}
 	returned := int64(len(resp.Events))
-	if resp.Total < 0 || returned != min(resp.Total, int64(s.req.Limit)) {
+	if resp.Total < 0 || returned != min(resp.Total, int64(s.limit)) {
 		return &ExecutionError{Code: "upstream_error"}
 	}
 	ids := make(map[string]struct{}, len(resp.Events))
@@ -131,8 +173,8 @@ func (s searchCommand) checkResponse(ctx context.Context, resp *seqapi.SearchRes
 	if resp.Total > maxTotal {
 		return limitExceeded("budget_exceeded", "max_search_total_limit", maxTotal, resp.Total)
 	}
-	if s.selection == "complete" && resp.Total > int64(s.req.Limit) {
-		return limitExceeded("incomplete_search", "limit", int64(s.req.Limit), resp.Total)
+	if s.selection == "complete" && resp.Total > int64(s.limit) {
+		return limitExceeded("incomplete_search", "limit", int64(s.limit), resp.Total)
 	}
 	return nil
 }

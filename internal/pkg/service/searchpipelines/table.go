@@ -24,24 +24,104 @@ type Row struct {
 	SourceEventIDs []string          `json:"source_event_ids"`
 }
 
-func tableFromEvents(ctx context.Context, events []*seqapi.Event, masker *mask.Masker) (Table, error) {
+func (s *searchCommand) resultTable(ctx context.Context, events []*seqapi.Event, masker *mask.Masker, source Table, tuples map[string][]int) (Table, error) {
 	fields := map[string]struct{}{"__event.id": {}, "__event.time": {}}
-	table := Table{Rows: make([]Row, len(events))}
-	for i, event := range events {
+	for _, field := range s.carryFields {
+		if _, ok := fields[field]; ok {
+			return Table{}, carryCollision(field)
+		}
+		fields[field] = struct{}{}
+	}
+	table := Table{Rows: []Row{}}
+	if s.from == nil && len(s.filters) == 0 {
+		table.Rows = make([]Row, 0, len(events))
+	}
+	var values []searchValue
+	var key []byte
+	if s.from != nil {
+		values = make([]searchValue, len(s.from.fields))
+	}
+	for _, event := range events {
 		if err := ctx.Err(); err != nil {
 			return Table{}, err
 		}
-		row, failure := rowFromEvent(event, masker, fields)
+		row, failure := rowFromEvent(event, masker)
 		if failure != nil {
 			return Table{}, failure
 		}
-		table.Rows[i] = row
+		for _, field := range s.carryFields {
+			if _, ok := row.Data[field]; ok {
+				return Table{}, carryCollision(field)
+			}
+		}
+		match, err := s.matchesFilters(row)
+		if err != nil {
+			return Table{}, err
+		}
+		var rows []int
+		if s.from != nil {
+			complete, err := readSearchTuple(row, s.from.fields, values)
+			if err != nil {
+				return Table{}, err
+			}
+			if !complete {
+				continue
+			}
+			key = appendSearchTuple(key[:0], values)
+			var ok bool
+			if rows, ok = tuples[string(key)]; !ok {
+				continue
+			}
+		}
+		if !match {
+			continue
+		}
+		for field := range row.Data {
+			fields[field] = struct{}{}
+		}
+		if len(s.carryFields) == 0 {
+			table.Rows = append(table.Rows, row)
+			continue
+		}
+		for _, index := range rows {
+			if err := ctx.Err(); err != nil {
+				return Table{}, err
+			}
+			table.Rows = append(table.Rows, carryRow(row, source.Rows[index], s.carryFields, len(rows) > 1))
+		}
 	}
 	table.Fields = slices.Sorted(maps.Keys(fields))
 	return table, nil
 }
 
-func rowFromEvent(event *seqapi.Event, masker *mask.Masker, fields map[string]struct{}) (Row, *ExecutionError) {
+func carryCollision(field string) *ExecutionError {
+	return &ExecutionError{Code: "command_error", Details: map[string]string{
+		"command": "search",
+		"reason":  "field_collision",
+		"field":   field,
+	}}
+}
+
+func carryRow(event, source Row, fields []string, cloneData bool) Row {
+	for _, field := range fields {
+		if raw, ok := source.Data[field]; ok {
+			if cloneData {
+				event.Data = maps.Clone(event.Data)
+				cloneData = false
+			}
+			event.Data[field] = raw
+		}
+	}
+	id := event.SourceEventIDs[0]
+	pos, found := slices.BinarySearch(source.SourceEventIDs, id)
+	event.SourceEventIDs = source.SourceEventIDs
+	if !found {
+		event.SourceEventIDs = slices.Insert(slices.Clip(event.SourceEventIDs), pos, id)
+	}
+	return event
+}
+
+func rowFromEvent(event *seqapi.Event, masker *mask.Masker) (Row, *ExecutionError) {
 	if event.Time.CheckValid() != nil {
 		return Row{}, &ExecutionError{Code: "invalid_runtime_input", Details: map[string]string{"reason": "invalid_value", "field": "__event.time"}}
 	}
@@ -59,7 +139,6 @@ func rowFromEvent(event *seqapi.Event, masker *mask.Masker, fields map[string]st
 		if name == "" || strings.ContainsRune(name, 0) || !utf8.ValidString(name) || !utf8.ValidString(value) {
 			return Row{}, &ExecutionError{Code: "invalid_runtime_input", Details: map[string]string{"reason": "invalid_value"}}
 		}
-		fields[name] = struct{}{}
 	}
 	id, err := jsontext.AppendQuote(nil, event.Id)
 	if err != nil {

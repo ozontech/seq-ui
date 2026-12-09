@@ -45,7 +45,7 @@ func prepareSteps(steps []Step, window TimeRange, maxEnvLimit int32, inputs map[
 		var err error
 		switch step.Command {
 		case "search":
-			cmd, err = prepareSearch(step.Params, window, maxEnvLimit)
+			cmd, err = prepareSearch(step.Params, window, maxEnvLimit, inputs)
 		case "head":
 			cmd, err = prepareHead(step.Params)
 		case "where":
@@ -95,12 +95,20 @@ func decodeParams(params map[string]string, fields map[string]any, required ...s
 		if err != nil {
 			return fmt.Errorf("invalid parameter %q: %w", name, err)
 		}
-		if err := json.Unmarshal(value, dest, json.RejectUnknownMembers(true)); err != nil {
-			if errors.Is(err, json.ErrUnknownName) {
-				return validationError("UNKNOWN_PARAMETER", "parameter %q: %w", name, err)
-			}
-			return fmt.Errorf("invalid parameter %q: %w", name, err)
+		if err := unmarshalParam(name, value, dest); err != nil {
+			return err
 		}
+	}
+	return nil
+}
+
+func unmarshalParam(name string, value jsontext.Value, dest any) error {
+	err := json.Unmarshal(value, dest, json.RejectUnknownMembers(true))
+	if errors.Is(err, json.ErrUnknownName) {
+		return validationError("UNKNOWN_PARAMETER", "parameter %q: %w", name, err)
+	}
+	if err != nil {
+		return fmt.Errorf("invalid parameter %q: %w", name, err)
 	}
 	return nil
 }

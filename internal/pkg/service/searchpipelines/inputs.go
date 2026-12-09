@@ -20,6 +20,20 @@ type runInput struct {
 	value string
 }
 
+func referencedInput(inputs map[string]runInput, name, expectedType string) (runInput, error) {
+	input, ok := inputs[name]
+	if !ok {
+		return input, validationError("INVALID_REFERENCE", "unknown run input %q", name)
+	}
+	if expectedType != "" && input.typ != expectedType {
+		return input, validationError("INVALID_PARAMETER_TYPE", "run input %q must be declared as %s", name, expectedType)
+	}
+	if input.value == "" {
+		return input, validationError("INVALID_INPUT", "missing referenced run input %q", name)
+	}
+	return input, nil
+}
+
 func resolveInputs(defs []RunInputDefinition, values map[string]string) (map[string]runInput, error) {
 	inputs := make(map[string]runInput, len(defs))
 	for _, def := range defs {
