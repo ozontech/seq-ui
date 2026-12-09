@@ -56,6 +56,8 @@ func prepareSteps(steps []Step, window TimeRange, maxEnvLimit int32, inputs map[
 			cmd, err = prepareDedup(step.Params)
 		case "join":
 			cmd, err = prepareJoin(step.Params)
+		case "diff":
+			cmd, err = prepareDiff(step.Params)
 		case "keep_fields", "ignore_fields":
 			cmd, err = prepareFieldSelection(step.Params, step.Command == "keep_fields")
 		case "rename":
