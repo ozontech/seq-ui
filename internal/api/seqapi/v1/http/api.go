@@ -126,12 +126,12 @@ func (a *API) Router() chi.Router {
 
 	// async searches
 	mux.Route("/async_search", func(r chi.Router) {
-		mux.Post("/start", a.serveStartAsyncSearch)
-		mux.Post("/fetch", a.serveFetchAsyncSearchResult)
-		mux.Post("/list", a.serveGetAsyncSearchesList)
-		mux.Post("/{id}/cancel", a.serveCancelAsyncSearch)
-		mux.Delete("/{id}", a.serveDeleteAsyncSearch)
-		mux.Post("/export", a.serveExportAsyncSearch)
+		r.Post("/start", a.serveStartAsyncSearch)
+		r.Post("/fetch", a.serveFetchAsyncSearchResult)
+		r.Post("/list", a.serveGetAsyncSearchesList)
+		r.Post("/{id}/cancel", a.serveCancelAsyncSearch)
+		r.Delete("/{id}", a.serveDeleteAsyncSearch)
+		r.Post("/export", a.serveExportAsyncSearch)
 	})
 
 	return mux

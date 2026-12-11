@@ -59,7 +59,18 @@ func (a *API) GetFields(ctx context.Context, req *seqapi.GetFieldsRequest) (*seq
 }
 
 func (a *API) GetPinnedFields(ctx context.Context, _ *seqapi.GetFieldsRequest) (*seqapi.GetFieldsResponse, error) {
-	params := a.paramsByEnv[types.GetEnvKey(ctx)]
+	ctx, span := tracing.StartSpan(ctx, "seqapi_v1_get_pinned_fields")
+	defer span.End()
+
+	env := types.GetEnvKey(ctx)
+
+	attributes := []attribute.KeyValue{}
+	if env != "" {
+		attributes = append(attributes, attribute.String("env", env))
+	}
+	span.SetAttributes(attributes...)
+
+	params := a.getParams(env)
 
 	return &seqapi.GetFieldsResponse{
 		Fields: params.pinnedFields,

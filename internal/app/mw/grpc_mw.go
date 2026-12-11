@@ -20,6 +20,15 @@ import (
 	"github.com/ozontech/seq-ui/tracing"
 )
 
+const (
+	seqApiService      = "SeqAPIService"
+	userProfileService = "UserProfileService"
+	dashboardsService  = "DashboardsService"
+	massExportService  = "MassExportService"
+	errorGroupsService = "ErrorGroupsService"
+	adminService       = "AdminService"
+)
+
 func GRPCLogInterceptor(l *tracing.Logger) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context, req any, info *grpc.UnaryServerInfo,
@@ -129,7 +138,7 @@ func GRPCTraceInterceptor() grpc.UnaryServerInterceptor {
 }
 
 var noAuthGRPCMethods = map[string]map[string]struct{}{
-	"SeqAPIService": {
+	seqApiService: {
 		"GetFields":       {},
 		"GetPinnedFields": {},
 		"GetLimits":       {},
@@ -249,7 +258,7 @@ func GRPCProcessHeadersInterceptor() grpc.UnaryServerInterceptor {
 	}
 }
 
-func GRPCEnvInterceptor(resolver EnvResolver) grpc.UnaryServerInterceptor {
+func GRPCEnvInterceptor(resolver *EnvResolver) grpc.UnaryServerInterceptor {
 	return func(
 		ctx context.Context, req any, info *grpc.UnaryServerInfo,
 		handler grpc.UnaryHandler,

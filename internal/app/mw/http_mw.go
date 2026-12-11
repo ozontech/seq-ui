@@ -21,6 +21,15 @@ import (
 	"github.com/ozontech/seq-ui/tracing"
 )
 
+const (
+	seqApiAPI      = "seqapi"
+	userProfileAPI = "userprofile"
+	dashboardsAPI  = "dashboards"
+	massExportAPI  = "massexport"
+	errorGroupsAPI = "errorgroups"
+	adminAPI       = "admin"
+)
+
 type routePatternKey struct{}
 
 func setRoutePattern(ctx context.Context, pattern string) context.Context {
@@ -278,7 +287,7 @@ func HTTPProcessHeadersInterceptor() func(next http.Handler) http.Handler {
 	}
 }
 
-func HTTPEnvInterceptor(resolver EnvResolver) func(next http.Handler) http.Handler {
+func HTTPEnvInterceptor(resolver *EnvResolver) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		fn := func(w http.ResponseWriter, r *http.Request) {
 			uriApi, _, _, err := parseURI(r.RequestURI)

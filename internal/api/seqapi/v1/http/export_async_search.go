@@ -29,7 +29,8 @@ import (
 func (a *API) serveExportAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	wr := httputil.NewWriter(w)
 	env := types.GetEnvKey(r.Context())
-	svc := a.getParams(env).asyncSvc
+	params := a.getParams(env)
+	svc := params.asyncSvc
 
 	if svc == nil {
 		wr.Error(types.ErrAsyncSearchesDisabled, http.StatusBadRequest)
@@ -90,8 +91,6 @@ func (a *API) serveExportAsyncSearch(w http.ResponseWriter, r *http.Request) {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
-
-	params := a.paramsByEnv[env]
 
 	if params.exportLimiter.Limited(userStr) {
 		metric.ServerExportRequestLimits.Inc()

@@ -86,7 +86,15 @@ func (a *API) serveGetPinnedFields(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	wr := httputil.NewWriter(w)
-	params := a.paramsByEnv[types.GetEnvKey(ctx)]
+	env := types.GetEnvKey(ctx)
+
+	attributes := []attribute.KeyValue{}
+	if env != "" {
+		attributes = append(attributes, attribute.String("env", env))
+	}
+	span.SetAttributes(attributes...)
+
+	params := a.getParams(env)
 
 	wr.WriteJson(getFieldsResponse{
 		Fields: params.pinnedFields,

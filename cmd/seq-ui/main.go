@@ -187,7 +187,7 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 
 		seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
 
-		if massExportV1 != nil {
+		if massExportV1 != nil && cfg.Handlers.MassExport != nil {
 			svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
 			if err != nil {
 				logger.Error("failed to reload mass export", zap.Error(err))

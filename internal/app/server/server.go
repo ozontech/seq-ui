@@ -19,7 +19,7 @@ type Server struct {
 	grpcServer  *grpc.Server
 	httpServer  *http.Server
 
-	envResolver  mw.EnvResolver
+	envResolver  *mw.EnvResolver
 	authPrvds    mw.AuthProvidersByEnv
 	rateLimiters mw.RateLimitersByEnv
 }
