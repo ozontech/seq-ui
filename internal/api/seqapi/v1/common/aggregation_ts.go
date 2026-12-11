@@ -1,4 +1,4 @@
-package aggregation_ts
+package common
 
 import (
 	"fmt"
@@ -13,7 +13,7 @@ type aggQuery interface {
 	GetTargetBucketRate() string
 }
 
-func NormalizeBuckets[T aggQuery](aggQueries []T, aggs []*seqapi.Aggregation) error {
+func NormalizeAggTsBuckets[T aggQuery](aggQueries []T, aggs []*seqapi.Aggregation) error {
 	targetBucketRates, err := getTargetBucketRates(aggQueries)
 	if err != nil {
 		return fmt.Errorf("failed to get bucket units: %w", err)

@@ -15,6 +15,9 @@ import (
 //	@Success	200		{object}	getEnvsResponse	"A successful response"
 //	@Failure	default	{object}	httputil.Error	"An unexpected error response"
 func (a *API) serveGetEnvs(w http.ResponseWriter, r *http.Request) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
 	httputil.NewWriter(w).WriteJson(a.envsResponse)
 }
 

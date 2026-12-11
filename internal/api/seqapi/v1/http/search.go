@@ -11,7 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -101,21 +101,21 @@ func (a *API) serveSearch(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
-	if err := api_error.CheckSearchLimit(httpReq.Limit, params.options.Limits.MaxSearchLimit); err != nil {
+	if err := common.CheckSearchLimit(httpReq.Limit, params.options.Limits.MaxSearchLimit); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
-	if err := api_error.CheckAggregationsCount(len(httpReq.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
+	if err := common.CheckAggregationsCount(len(httpReq.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
-	if err := api_error.CheckForOffsetConflict(httpReq.Offset, httpReq.OffsetID); err != nil {
+	if err := common.CheckForOffsetConflict(httpReq.Offset, httpReq.OffsetID); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
-	if err := api_error.CheckSearchOffsetLimit(httpReq.Offset, params.options.Limits.MaxSearchOffset); err != nil {
+	if err := common.CheckSearchOffsetLimit(httpReq.Offset, params.options.Limits.MaxSearchOffset); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}
@@ -129,7 +129,7 @@ func (a *API) serveSearch(w http.ResponseWriter, r *http.Request) {
 	if resp.Total > params.options.Limits.MaxSearchTotal {
 		resp.Error = &seqapi.Error{
 			Code:    seqapi.ErrorCode_ERROR_CODE_QUERY_TOO_HEAVY,
-			Message: api_error.ErrQueryTooHeavy.Error(),
+			Message: common.ErrQueryTooHeavy.Error(),
 		}
 	}
 

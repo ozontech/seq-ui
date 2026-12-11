@@ -1,9 +1,13 @@
-package api_error
+package common
 
 import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/gofrs/uuid"
+
+	"github.com/ozontech/seq-ui/internal/app/types"
 )
 
 var (
@@ -48,6 +52,23 @@ func CheckAggregationTsInterval(interval string, from, to time.Time, maximum int
 	count := int(to.Sub(from) / i)
 	if count > maximum {
 		return ErrTooManyBuckets
+	}
+	return nil
+}
+
+func CheckLimitOffset(limit, offset int32) error {
+	if limit < 0 {
+		return types.NewErrInvalidRequestField("'limit' must be non-negative")
+	}
+	if offset < 0 {
+		return types.NewErrInvalidRequestField("'offset' must be non-negative")
+	}
+	return nil
+}
+
+func CheckUUID(v, field string) error {
+	if _, err := uuid.FromString(v); err != nil {
+		return types.NewErrInvalidRequestField(fmt.Sprintf("invalid %q", field))
 	}
 	return nil
 }

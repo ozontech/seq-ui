@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
 	mock_seqdb "github.com/ozontech/seq-ui/internal/pkg/client/seqdb/mock"
@@ -149,7 +149,7 @@ func TestSearch(t *testing.T) {
 				Total:  int64(limit) + 1,
 				Error: &seqapi.Error{
 					Code:    seqapi.ErrorCode_ERROR_CODE_QUERY_TOO_HEAVY,
-					Message: api_error.ErrQueryTooHeavy.Error(),
+					Message: common.ErrQueryTooHeavy.Error(),
 				},
 			},
 			cfg: test.SetCfgDefaults(config.SeqAPI{

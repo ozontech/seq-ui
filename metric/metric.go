@@ -10,14 +10,16 @@ import (
 )
 
 const (
-	seqUINS           = "seq_ui_server"
-	serverSubsys      = "server"
-	seqDBClientSubsys = "seq_db_client"
-	authSubsys        = "auth"
-	repoSubsys        = "repository"
-	clickHouseSubsys  = "clickhouse"
-	massExportSubsys  = "mass_export"
-	asyncSearchSubsys = "async_search"
+	seqUINS = "seq_ui_server"
+
+	serverSubsys        = "server"
+	seqDBClientSubsys   = "seq_db_client"
+	authSubsys          = "auth"
+	repoSubsys          = "repository"
+	clickHouseSubsys    = "clickhouse"
+	massExportSubsys    = "mass_export"
+	asyncSearchSubsys   = "async_search"
+	configWatcherSubsys = "config_watcher"
 
 	componentLabel  = "component"
 	methodLabel     = "method"
@@ -94,6 +96,7 @@ var (
 		Name:      "cache_redis_misses_total",
 		Help:      "",
 	})
+
 	// client metrics
 	SeqDBClientRequestSent = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: seqUINS,
@@ -138,6 +141,7 @@ var (
 		Name:      "empty_data_responses_total",
 		Help:      "",
 	})
+
 	// auth metrics
 	AuthVerifyDuration = promauto.NewHistogram(prometheus.HistogramOpts{
 		Namespace: seqUINS,
@@ -146,6 +150,7 @@ var (
 		Help:      "",
 		Buckets:   defaultBuckets,
 	})
+
 	// repository metrics
 	RepositoryRequestSent = promauto.NewCounterVec(prometheus.CounterOpts{
 		Namespace: seqUINS,
@@ -202,7 +207,6 @@ var (
 		Help:      "",
 		Buckets:   defaultBuckets,
 	}, []string{sessionIDLabel})
-
 	MassExportOnePartExportDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 		Namespace: seqUINS,
 		Subsystem: massExportSubsys,
@@ -218,6 +222,14 @@ var (
 		Name:      "requests_query_too_long_total",
 		Help:      "",
 	})
+
+	// config watcher metrics
+	ConfigWatcherError = promauto.NewCounterVec(prometheus.CounterOpts{
+		Namespace: seqUINS,
+		Subsystem: configWatcherSubsys,
+		Name:      "errors_total",
+		Help:      "",
+	}, []string{errorTypeLabel})
 )
 
 // HandledIncomingRequest handles metrics for processed incoming request.
