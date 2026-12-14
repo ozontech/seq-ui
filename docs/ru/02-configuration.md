@@ -16,10 +16,32 @@
 go run ./cmd/seq-ui --config <путь-до-файла>
 ```
 
+Вы также можете указать несколько конфигурационных файлов, которые будут объединены в один:
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file-1> --config <path-to-config-file-2>
+```
+
+> Файлы объединяются слева направо, т.е. за основу берется первый файл, а последующие файлы заменяют указанные в них разделы.
+
+## Config watcher
+
+Вы можете включить отслеживание изменений в конфигурационных файлах, которые будут вызывать перезагрузку, используя флаг `--watch-config` (отключено по умолчанию):
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file> --watch-config
+```
+
+Интервал отслеживания конфигурационных файлов настраивается с помощью флага `--watch-config-interval` (`1m` по умолчанию):
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file> --watch-config --watch-config-interval=30s
+```
+
+> Флаг принимает значения, допустимые для `time.ParseDuration`.
+
 ## Примеры конфигурационных файлов
 
 Вы найдете примеры конфигурационных файлов в каталоге `config`:
 - [example](https://github.com/ozontech/seq-ui/tree/main/config/config.example.yaml) - минимальный конфигурационный файл
+- [multicluster](https://github.com/ozontech/seq-ui/tree/main/config/config.multicluster.yaml) - конфигурационный файл с несколькими окружениями
 
 ## Server
 

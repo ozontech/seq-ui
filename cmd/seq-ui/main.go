@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
-	"os"
 	"os/signal"
 	"syscall"
 	"time"
@@ -26,6 +25,7 @@ import (
 	massexport_v1 "github.com/ozontech/seq-ui/internal/api/massexport/v1"
 	seqapi_v1 "github.com/ozontech/seq-ui/internal/api/seqapi/v1"
 	userprofile_v1 "github.com/ozontech/seq-ui/internal/api/userprofile/v1"
+	"github.com/ozontech/seq-ui/internal/app/config/loader"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
 	"github.com/ozontech/seq-ui/internal/app/config/watcher"
 	"github.com/ozontech/seq-ui/internal/app/server"
@@ -49,12 +49,7 @@ func main() {
 	// OS environment variables take precedence.
 	_ = godotenv.Load()
 
-	var configPaths []string
-	flag.Func("config", "application config, repeat the flag to merge several configs of the same version", func(path string) error {
-		configPaths = append(configPaths, path)
-		return nil
-	})
-	flag.Parse()
+	f := parseFlags()
 
 	logger.Info("hi, I am seq-ui",
 		zap.String("version", buildinfo.Version),
@@ -64,25 +59,57 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	run(ctx, configPaths)
+	run(ctx, f)
 }
 
-func run(ctx context.Context, configPaths []string) {
-	if len(configPaths) == 0 {
+type flags struct {
+	configs          []string
+	watchCfg         *bool
+	watchCfgInterval *time.Duration
+}
+
+func parseFlags() *flags {
+	var f flags
+
+	flag.Func("config", "application config, repeat the flag to merge several configs of the same version", func(path string) error {
+		f.configs = append(f.configs, path)
+		return nil
+	})
+	f.watchCfg = flag.Bool("watch-config", false, "check for changes in config files and perform auto reload (disabled by default)")
+	f.watchCfgInterval = flag.Duration("watch-config-interval", time.Minute, "config watcher interval (1m by default)")
+
+	flag.Parse()
+
+	return &f
+}
+
+func run(ctx context.Context, f *flags) {
+	if len(f.configs) == 0 {
 		logger.Warn("app uses the default config file, to provide your own config use -config flag")
-		configPaths = append(configPaths, defaultConfig)
+		f.configs = append(f.configs, defaultConfig)
 	}
 
-	if err := tracing.Init(); err != nil {
+	var err error
+	if err = tracing.Init(); err != nil {
 		logger.Error("failed to init tracing", zap.Error(err))
 	}
 
-	cfgWatcher, err := initConfigWatcher(configPaths)
-	if err != nil {
-		logger.Fatal("failed to init config watcher", zap.Error(err))
+	var (
+		cfg        *config.Config
+		cfgWatcher *watcher.ConfigWatcher
+	)
+	if *f.watchCfg {
+		cfgWatcher, err = watcher.NewConfigWatcher(f.configs, *f.watchCfgInterval)
+		if err != nil {
+			logger.Fatal("failed to init config watcher", zap.Error(err))
+		}
+		cfg = cfgWatcher.Config()
+	} else {
+		cfg, err = loader.FromFiles(f.configs)
+		if err != nil {
+			logger.Fatal("failed to load config", zap.Error(err))
+		}
 	}
-
-	cfg := cfgWatcher.Config()
 
 	registrar := initApp(ctx, cfg, cfgWatcher)
 
@@ -91,13 +118,15 @@ func run(ctx context.Context, configPaths []string) {
 		logger.Fatal("failed to init servers", zap.Error(err))
 	}
 
-	cfgWatcher.AddOnChange(func(cfg *config.Config) {
-		logger.Info("start reloading server")
+	if cfgWatcher != nil {
+		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading server")
 
-		serv.Reload(cfg)
-	})
+			serv.Reload(cfg)
+		})
 
-	go cfgWatcher.Run(ctx)
+		go cfgWatcher.Run(ctx)
+	}
 
 	// Run launches configured grpc/http servers and debug server. On successful
 	// shutdown http.ErrServerClosed is returned because of http.Server.Serve.
@@ -176,26 +205,28 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 		errorGroupsV1 = errorgroups_v1.New(errorGroupsSvc)
 	}
 
-	cfgWatcher.AddOnChange(func(cfg *config.Config) {
-		logger.Info("start reloading seq-db clients")
+	if cfgWatcher != nil {
+		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading seq-db clients")
 
-		seqDBClients, err := initSeqDBClients(ctx, cfg)
-		if err != nil {
-			logger.Error("failed to reload seq-db clients", zap.Error(err))
-			return
-		}
-
-		seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
-
-		if massExportV1 != nil && cfg.Handlers.MassExport != nil {
-			svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+			seqDBClients, err := initSeqDBClients(ctx, cfg)
 			if err != nil {
-				logger.Error("failed to reload mass export", zap.Error(err))
+				logger.Error("failed to reload seq-db clients", zap.Error(err))
 				return
 			}
-			massExportV1.Reload(svcs)
-		}
-	})
+
+			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
+
+			if massExportV1 != nil && cfg.Handlers.MassExport != nil {
+				svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+				if err != nil {
+					logger.Error("failed to reload mass export", zap.Error(err))
+					return
+				}
+				massExportV1.Reload(svcs)
+			}
+		})
+	}
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)
 }
@@ -304,22 +335,4 @@ func createClickHouseClient(ctx context.Context, cfg *config.CHClient) (driver.C
 	}
 
 	return conn, nil
-}
-
-const (
-	configWatcherIntervalEnv     = "CONFIG_WATCHER_INTERVAL"
-	configWatcherDefaultInterval = time.Minute
-)
-
-func initConfigWatcher(paths []string) (*watcher.ConfigWatcher, error) {
-	watcherInterval := configWatcherDefaultInterval
-	if val, ok := os.LookupEnv(configWatcherIntervalEnv); ok {
-		dur, err := time.ParseDuration(val)
-		if err != nil {
-			return nil, err
-		}
-		watcherInterval = dur
-	}
-
-	return watcher.NewConfigWatcher(paths, watcherInterval)
 }
