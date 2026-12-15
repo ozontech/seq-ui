@@ -182,6 +182,11 @@ enum FieldType {
   unknown = 0;
   keyword = 1;
   text = 2;
+  object = 3;
+  tags = 4;
+  path = 5;
+  nested = 6;
+  exists = 7;
 }
 
 message Field {
