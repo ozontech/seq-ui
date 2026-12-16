@@ -1,7 +1,7 @@
 ARG APP_IMAGE=ubuntu:latest
 
 # Build
-FROM --platform=$BUILDPLATFORM golang:1.27.1 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5 AS build
 
 ARG VERSION
 ARG BUILD_TIME
