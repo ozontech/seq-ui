@@ -598,7 +598,7 @@ handlers:
 
     Имя поля.
 
-  + **`type`** *`string`* *`required`* *`options="text"|"keyword"`*
+  + **`type`** *`string`* *`required`* *`options="text"|"keyword"|"object"|"tags"|"path"|"nested"|"exists"`*
 
     Тип поля.
 

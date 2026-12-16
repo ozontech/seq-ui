@@ -3419,7 +3419,12 @@
                     "enum": [
                         "unknown",
                         "keyword",
-                        "text"
+                        "text",
+                        "object",
+                        "tags",
+                        "path",
+                        "nested",
+                        "exists"
                     ]
                 }
             }

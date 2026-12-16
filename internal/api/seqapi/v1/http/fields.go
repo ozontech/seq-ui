@@ -86,7 +86,7 @@ func (a *API) serveGetPinnedFields(w http.ResponseWriter, r *http.Request) {
 
 type field struct {
 	Name string `json:"name"`
-	Type string `json:"type" default:"unknown" enums:"unknown,keyword,text"`
+	Type string `json:"type" default:"unknown" enums:"unknown,keyword,text,object,tags,path,nested,exists"`
 } //	@name	seqapi.v1.Field
 
 func fieldFromProto(f *seqapi.Field) field {
