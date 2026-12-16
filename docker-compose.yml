@@ -9,7 +9,7 @@ services:
     environment:
       POSTGRES_PASSWORD: "postgres"
   redis:
-    image: redis:8.10
+    image: redis:8.12
     restart: always
     ports:
       - "6379:6379"
