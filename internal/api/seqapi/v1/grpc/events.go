@@ -30,7 +30,7 @@ func (a *API) GetEvent(ctx context.Context, req *seqapi.GetEventRequest) (*seqap
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
 	if cached, ok := params.caches.Events.Get(ctx, req.Id); ok {
 		event := &seqapi.Event{}

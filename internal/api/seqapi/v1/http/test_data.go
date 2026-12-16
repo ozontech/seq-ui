@@ -8,7 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
-	handlercache "github.com/ozontech/seq-ui/internal/api/seqapi/v1/handler_cache"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/test"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches"
@@ -39,19 +39,25 @@ func setupTestAPI(data test.APITestData) *API {
 		asyncSearhesByEnv = nil
 	}
 
-	api := New(&data.Cfg, seqDBClients, asyncSearhesByEnv)
+	api := New(context.Background(), &data.Cfg, seqDBClients, nil)
+
+	for env, svc := range asyncSearhesByEnv {
+		params := api.paramsByEnv[env]
+		params.asyncSvc = svc
+		api.paramsByEnv[env] = params
+	}
 
 	if data.Mocks.Cache != nil {
 		caches := data.Cfg.Options.Caches
 		for env, params := range api.paramsByEnv {
 			if caches.Events != nil {
-				params.caches.Events = &handlercache.Cache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_event_", TTL: caches.Events.TTL}
+				params.caches.Events = &common.HandlerCache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_event_", TTL: caches.Events.TTL}
 			}
 			if caches.Fields != nil {
-				params.caches.Fields = &handlercache.Cache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_fields", TTL: caches.Fields.TTL}
+				params.caches.Fields = &common.HandlerCache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_fields", TTL: caches.Fields.TTL}
 			}
 			if caches.LogsLifespan != nil {
-				params.caches.LogsLifespan = &handlercache.Cache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_logs_lifespan", TTL: caches.LogsLifespan.TTL}
+				params.caches.LogsLifespan = &common.HandlerCache{Cache: data.Mocks.Cache, KeyPrefix: "seqapi_logs_lifespan", TTL: caches.LogsLifespan.TTL}
 			}
 			api.paramsByEnv[env] = params
 		}

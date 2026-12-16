@@ -84,9 +84,6 @@ func (cfg *Config) Validate() error {
 	if err := validateSeqAPI(&cfg.Handlers.SeqAPI, cfg.Clients.SeqDB, cacheIDs); err != nil {
 		return err
 	}
-	if err := validateAsyncSearch(cfg.Handlers.AsyncSearch, cfg.Clients.SeqDB); err != nil {
-		return err
-	}
 	if err := validateMassExport(cfg.Handlers.MassExport, cfg.Clients.SeqDB, &cfg.Cache); err != nil {
 		return err
 	}
@@ -344,41 +341,6 @@ func validateEnvs[T any](path string, envs map[string]T, defaultEnv string) erro
 	return nil
 }
 
-func validateAsyncSearch(asyncSearch *AsyncSearch, seqDBs map[string]*SeqDBClient) error {
-	if asyncSearch == nil {
-		return nil
-	}
-	if err := validateEnvs("handlers.async_search", asyncSearch.Envs, asyncSearch.DefaultEnv); err != nil {
-		return err
-	}
-	if len(asyncSearch.Envs) == 0 {
-		if err := validateClientID("handlers.async_search.options.seq_db_id", asyncSearch.Options.SeqDBID, seqDBs); err != nil {
-			return err
-		}
-	}
-	if asyncSearch.Options.ListQueryLengthLimit <= 0 {
-		asyncSearch.Options.ListQueryLengthLimit = defaultAsyncSearchListQueryLengthLimit
-	}
-
-	for envName, envOptions := range asyncSearch.Envs {
-		if envOptions == nil {
-			envOptions = &AsyncSearchOptions{}
-			asyncSearch.Envs[envName] = envOptions
-		}
-		if err := validateClientID(
-			fmt.Sprintf("handlers.async_search.envs[%q].seq_db_id", envName),
-			envOptions.SeqDBID,
-			seqDBs); err != nil {
-			return err
-		}
-		if envOptions.ListQueryLengthLimit <= 0 {
-			envOptions.ListQueryLengthLimit = defaultAsyncSearchListQueryLengthLimit
-		}
-	}
-
-	return nil
-}
-
 func validateSeqAPIOptions(path string, options *SeqAPIOptions, cacheIDs map[string]struct{}) error {
 	limits := &options.Limits
 	if limits.MaxAggregationsPerRequest <= 0 {
@@ -413,8 +375,17 @@ func validateSeqAPIOptions(path string, options *SeqAPIOptions, cacheIDs map[str
 	if err := validateHandlerCache(path+".caches.logs_lifespan", caches.LogsLifespan, cacheIDs); err != nil {
 		return err
 	}
+	if err := validateHandlerCache(path+".caches.fields", caches.Fields, cacheIDs); err != nil {
+		return err
+	}
 
-	return validateHandlerCache(path+".caches.fields", caches.Fields, cacheIDs)
+	if as := options.AsyncSearch; as != nil {
+		if as.ListQueryLengthLimit <= 0 {
+			as.ListQueryLengthLimit = defaultAsyncSearchListQueryLengthLimit
+		}
+	}
+
+	return nil
 }
 
 func validateHandlerCache(path string, hc *HandlerCache, cacheIDs map[string]struct{}) error {

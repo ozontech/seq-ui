@@ -1,16 +1,24 @@
+version: 2
 server:
-  http_addr: ":5555"
-  grpc_addr: ":5556"
-  debug_addr: ":5557"
+  http:
+    addr: ":5555"
+  grpc:
+    addr: ":5556"
+  debug:
+    addr: ":5557"
 clients:
-  seq_db_addrs:
-    - "seq-db-proxy:9004"
-  seq_db_timeout: 15s
+  seq_db:
+    default:
+      addrs: ["seq-db-proxy:9004"]
+      timeout: 15s
 handlers:
   seq_api:
-    max_search_limit: 100
-    pinned_fields:
-      - name: level
-        type: keyword
-      - name: message
-        type: text
+    options:
+      seq_db_id: default
+      limits:
+        max_search_limit: 100
+      pinned_fields:
+        - name: level
+          type: keyword
+        - name: message
+          type: text

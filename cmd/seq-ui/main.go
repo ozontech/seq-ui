@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/ClickHouse/clickhouse-go/v2"
 	"github.com/ClickHouse/clickhouse-go/v2/lib/driver"
@@ -26,12 +27,12 @@ import (
 	userprofile_v1 "github.com/ozontech/seq-ui/internal/api/userprofile/v1"
 	"github.com/ozontech/seq-ui/internal/app/config/loader"
 	"github.com/ozontech/seq-ui/internal/app/config/v2"
+	"github.com/ozontech/seq-ui/internal/app/config/watcher"
 	"github.com/ozontech/seq-ui/internal/app/server"
 	"github.com/ozontech/seq-ui/internal/pkg/cache"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/repository"
 	"github.com/ozontech/seq-ui/internal/pkg/service/admin"
-	asyncsearches "github.com/ozontech/seq-ui/internal/pkg/service/async_searches"
 	"github.com/ozontech/seq-ui/internal/pkg/service/dashboards"
 	"github.com/ozontech/seq-ui/internal/pkg/service/errorgroups"
 	"github.com/ozontech/seq-ui/internal/pkg/service/massexport"
@@ -48,12 +49,7 @@ func main() {
 	// OS environment variables take precedence.
 	_ = godotenv.Load()
 
-	var configPaths []string
-	flag.Func("config", "application config, repeat the flag to merge several configs of the same version", func(path string) error {
-		configPaths = append(configPaths, path)
-		return nil
-	})
-	flag.Parse()
+	f := parseFlags()
 
 	logger.Info("hi, I am seq-ui",
 		zap.String("version", buildinfo.Version),
@@ -63,29 +59,73 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 
-	run(ctx, configPaths)
+	run(ctx, f)
 }
 
-func run(ctx context.Context, configPaths []string) {
-	if len(configPaths) == 0 {
+type flags struct {
+	configs          []string
+	watchCfg         *bool
+	watchCfgInterval *time.Duration
+}
+
+func parseFlags() *flags {
+	var f flags
+
+	flag.Func("config", "application config, repeat the flag to merge several configs of the same version", func(path string) error {
+		f.configs = append(f.configs, path)
+		return nil
+	})
+	f.watchCfg = flag.Bool("watch-config", false, "check for changes in config files and perform auto reload (disabled by default)")
+	f.watchCfgInterval = flag.Duration("watch-config-interval", time.Minute, "config watcher interval (1m by default)")
+
+	flag.Parse()
+
+	return &f
+}
+
+func run(ctx context.Context, f *flags) {
+	if len(f.configs) == 0 {
 		logger.Warn("app uses the default config file, to provide your own config use -config flag")
-		configPaths = append(configPaths, defaultConfig)
+		f.configs = append(f.configs, defaultConfig)
 	}
 
-	cfg, err := loader.FromFiles(configPaths)
-	if err != nil {
-		logger.Fatal("failed to read config", zap.Error(err))
-	}
-
-	if err := tracing.Init(); err != nil {
+	var err error
+	if err = tracing.Init(); err != nil {
 		logger.Error("failed to init tracing", zap.Error(err))
 	}
 
-	registrar := initApp(ctx, cfg)
+	var (
+		cfg        *config.Config
+		cfgWatcher *watcher.ConfigWatcher
+	)
+	if *f.watchCfg {
+		cfgWatcher, err = watcher.NewConfigWatcher(f.configs, *f.watchCfgInterval)
+		if err != nil {
+			logger.Fatal("failed to init config watcher", zap.Error(err))
+		}
+		cfg = cfgWatcher.Config()
+	} else {
+		cfg, err = loader.FromFiles(f.configs)
+		if err != nil {
+			logger.Fatal("failed to load config", zap.Error(err))
+		}
+	}
+
+	registrar := initApp(ctx, cfg, cfgWatcher)
 
 	serv, err := server.New(ctx, cfg, registrar)
 	if err != nil {
 		logger.Fatal("failed to init servers", zap.Error(err))
+	}
+
+	if cfgWatcher != nil {
+		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading server")
+
+			serv.Reload(cfg)
+		})
+
+		go cfgWatcher.Run(ctx)
 	}
 
 	// Run launches configured grpc/http servers and debug server. On successful
@@ -95,7 +135,7 @@ func run(ctx context.Context, configPaths []string) {
 	}
 }
 
-func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
+func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.ConfigWatcher) *api.Registrar {
 	logger.Info("initializing caches")
 	if err := cache.Init(ctx, &cfg.Cache); err != nil {
 		logger.Fatal("failed to init caches", zap.Error(err))
@@ -130,10 +170,10 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	var (
-		adminV1          *admin_v1.Admin
-		userProfileV1    *userprofile_v1.UserProfile
-		dashboardsV1     *dashboards_v1.Dashboards
-		asyncSearchesSvc map[string]asyncsearches.Service
+		adminV1       *admin_v1.Admin
+		userProfileV1 *userprofile_v1.UserProfile
+		dashboardsV1  *dashboards_v1.Dashboards
+		asyncRepo     repository.AsyncSearches
 	)
 	if db != nil {
 		repo := repository.New(db, cfg.DB.RequestTimeout)
@@ -146,10 +186,7 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 		logger.Info("initializing dashboards")
 		dashboardsV1 = dashboards_v1.New(dashboardsSvc)
 
-		if cfg.Handlers.AsyncSearch != nil {
-			logger.Info("initializing async search")
-			asyncSearchesSvc = asyncsearches.New(ctx, cfg.Handlers.AsyncSearch, repo.AsyncSearches, seqDBClients)
-		}
+		asyncRepo = repo.AsyncSearches
 
 		if cfg.Handlers.Admin != nil {
 			logger.Info("initializing admin")
@@ -159,13 +196,36 @@ func initApp(ctx context.Context, cfg *config.Config) *api.Registrar {
 	}
 
 	logger.Info("initializing seqapi")
-	seqApiV1 := seqapi_v1.New(&cfg.Handlers.SeqAPI, seqDBClients, asyncSearchesSvc)
+	seqApiV1 := seqapi_v1.New(ctx, &cfg.Handlers.SeqAPI, seqDBClients, asyncRepo)
 
 	var errorGroupsV1 *errorgroups_v1.ErrorGroups
 	if cfg.Handlers.ErrorGroups != nil {
 		logger.Info("initializing error groups")
 		errorGroupsSvc := errorgroups.New(cfg.Handlers.ErrorGroups, &cfg.Clients, chClients)
 		errorGroupsV1 = errorgroups_v1.New(errorGroupsSvc)
+	}
+
+	if cfgWatcher != nil {
+		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading seq-db clients")
+
+			seqDBClients, err := initSeqDBClients(ctx, cfg)
+			if err != nil {
+				logger.Error("failed to reload seq-db clients", zap.Error(err))
+				return
+			}
+
+			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
+
+			if massExportV1 != nil && cfg.Handlers.MassExport != nil {
+				svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+				if err != nil {
+					logger.Error("failed to reload mass export", zap.Error(err))
+					return
+				}
+				massExportV1.Reload(svcs)
+			}
+		})
 	}
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)

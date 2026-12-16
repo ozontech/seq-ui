@@ -27,3 +27,8 @@ func (m *MassExport) GRPCServer() *grpc_api.API {
 func (m *MassExport) HTTPRouter() chi.Router {
 	return m.httpAPI.Router()
 }
+
+func (m *MassExport) Reload(serviceByEnv map[string]massexport.Service) {
+	m.grpcAPI.Reload(serviceByEnv)
+	m.httpAPI.Reload(serviceByEnv)
+}

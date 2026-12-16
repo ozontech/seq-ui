@@ -45,7 +45,7 @@ func (a *API) serveGetEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
 	if cached, ok := params.caches.Events.Get(ctx, id); ok {
 		e := &seqapi.Event{}

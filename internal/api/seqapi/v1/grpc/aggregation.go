@@ -8,8 +8,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/aggregation_ts"
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -53,9 +52,9 @@ func (a *API) GetAggregation(ctx context.Context, req *seqapi.GetAggregationRequ
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
-	if err := api_error.CheckAggregationsCount(len(req.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
+	if err := common.CheckAggregationsCount(len(req.Aggregations), params.options.Limits.MaxAggregationsPerRequest); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
@@ -64,7 +63,7 @@ func (a *API) GetAggregation(ctx context.Context, req *seqapi.GetAggregationRequ
 		if agg.Interval == nil {
 			continue
 		}
-		if err := api_error.CheckAggregationTsInterval(*agg.Interval, fromRaw, toRaw,
+		if err := common.CheckAggregationTsInterval(*agg.Interval, fromRaw, toRaw,
 			params.options.Limits.MaxBucketsPerAggregationTs,
 		); err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
@@ -104,7 +103,7 @@ func (a *API) GetAggregation(ctx context.Context, req *seqapi.GetAggregationRequ
 		}
 	}
 
-	err = aggregation_ts.NormalizeBuckets(req.Aggregations, resp.Aggregations)
+	err = common.NormalizeAggTsBuckets(req.Aggregations, resp.Aggregations)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}

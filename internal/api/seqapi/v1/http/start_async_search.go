@@ -11,7 +11,7 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/api_error"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -29,18 +29,17 @@ import (
 //	@Security	bearer
 func (a *API) serveStartAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	wr := httputil.NewWriter(w)
+	env := types.GetEnvKey(r.Context())
+	params := a.getParams(env)
+	svc := params.asyncSvc
 
-	if a.asyncSearchesByEnv == nil {
+	if svc == nil {
 		wr.Error(types.ErrAsyncSearchesDisabled, http.StatusBadRequest)
 		return
 	}
 
 	ctx, span := tracing.StartSpan(r.Context(), "seqapi_v1_start_async_search")
 	defer span.End()
-
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
-	params := a.paramsByEnv[env]
 
 	var httpReq startAsyncSearchRequest
 	if err := json.NewDecoder(r.Body).Decode(&httpReq); err != nil {
@@ -58,7 +57,7 @@ func (a *API) serveStartAsyncSearch(w http.ResponseWriter, r *http.Request) {
 		if agg.Interval == "" {
 			continue
 		}
-		if err := api_error.CheckAggregationTsInterval(agg.Interval, httpReq.From, httpReq.To,
+		if err := common.CheckAggregationTsInterval(agg.Interval, httpReq.From, httpReq.To,
 			params.options.Limits.MaxBucketsPerAggregationTs,
 		); err != nil {
 			wr.Error(err, http.StatusBadRequest)

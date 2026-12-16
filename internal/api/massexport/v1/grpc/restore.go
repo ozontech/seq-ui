@@ -17,7 +17,7 @@ func (a *API) Restore(ctx context.Context, req *massexport_v1.RestoreRequest) (*
 	defer span.End()
 
 	env := types.GetEnvKey(ctx)
-	svc := a.serviceByEnv[env]
+	svc := a.getSvc(env)
 
 	attributes := []attribute.KeyValue{
 		{
