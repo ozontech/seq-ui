@@ -620,7 +620,7 @@ Config for `/seqapi` API handlers.
 
     Name of field.
 
-  + **`type`** *`string`* *`required`* *`options="text"|"keyword"`*
+  + **`type`** *`string`* *`required`* *`options="text"|"keyword"|"object"|"tags"|"path"|"nested"|"exists"`*
 
     Type of field.
 

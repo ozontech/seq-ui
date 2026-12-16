@@ -191,6 +191,11 @@ const (
 	FieldType_unknown FieldType = 0
 	FieldType_keyword FieldType = 1
 	FieldType_text    FieldType = 2
+	FieldType_object  FieldType = 3
+	FieldType_tags    FieldType = 4
+	FieldType_path    FieldType = 5
+	FieldType_nested  FieldType = 6
+	FieldType_exists  FieldType = 7
 )
 
 // Enum value maps for FieldType.
@@ -199,11 +204,21 @@ var (
 		0: "unknown",
 		1: "keyword",
 		2: "text",
+		3: "object",
+		4: "tags",
+		5: "path",
+		6: "nested",
+		7: "exists",
 	}
 	FieldType_value = map[string]int32{
 		"unknown": 0,
 		"keyword": 1,
 		"text":    2,
+		"object":  3,
+		"tags":    4,
+		"path":    5,
+		"nested":  6,
+		"exists":  7,
 	}
 )
 
@@ -3339,11 +3354,19 @@ const file_seqapi_v1_seq_api_proto_rawDesc = "" +
 	"\fAGG_FUNC_MAX\x10\x03\x12\x10\n" +
 	"\fAGG_FUNC_AVG\x10\x04\x12\x15\n" +
 	"\x11AGG_FUNC_QUANTILE\x10\x05\x12\x13\n" +
-	"\x0fAGG_FUNC_UNIQUE\x10\x06*/\n" +
+	"\x0fAGG_FUNC_UNIQUE\x10\x06*g\n" +
 	"\tFieldType\x12\v\n" +
 	"\aunknown\x10\x00\x12\v\n" +
 	"\akeyword\x10\x01\x12\b\n" +
-	"\x04text\x10\x02*>\n" +
+	"\x04text\x10\x02\x12\n" +
+	"\n" +
+	"\x06object\x10\x03\x12\b\n" +
+	"\x04tags\x10\x04\x12\b\n" +
+	"\x04path\x10\x05\x12\n" +
+	"\n" +
+	"\x06nested\x10\x06\x12\n" +
+	"\n" +
+	"\x06exists\x10\a*>\n" +
 	"\fExportFormat\x12\x17\n" +
 	"\x13EXPORT_FORMAT_JSONL\x10\x00\x12\x15\n" +
 	"\x11EXPORT_FORMAT_CSV\x10\x01*\xbc\x01\n" +
