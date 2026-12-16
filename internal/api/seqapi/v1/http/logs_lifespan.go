@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.uber.org/zap"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
-	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/lifespan"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/logger"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
@@ -29,7 +30,15 @@ func (a *API) serveGetLogsLifespan(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	wr := httputil.NewWriter(w)
-	params := a.paramsByEnv[types.GetEnvKey(ctx)]
+	env := types.GetEnvKey(ctx)
+
+	attributes := []attribute.KeyValue{}
+	if env != "" {
+		attributes = append(attributes, attribute.String("env", env))
+	}
+	span.SetAttributes(attributes...)
+
+	params := a.getParams(env)
 
 	if resStr, ok := params.caches.LogsLifespan.Get(ctx, ""); ok {
 		res, err := strconv.Atoi(resStr)
@@ -52,7 +61,7 @@ func (a *API) serveGetLogsLifespan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	res := int(a.nowFn().Sub(clientStatus.OldestStorageTime.AsTime()) / lifespan.MeasureUnit)
+	res := int(a.nowFn().Sub(clientStatus.OldestStorageTime.AsTime()) / common.LifespanMeasureUnit)
 
 	params.caches.LogsLifespan.Set(ctx, "", strconv.Itoa(res))
 

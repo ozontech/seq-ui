@@ -16,10 +16,32 @@ You can specify your config file when running seq-ui by providing it with flag `
 go run ./cmd/seq-ui --config <path-to-config-file>
 ```
 
+You can also specify several config files that will be merged into one:
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file-1> --config <path-to-config-file-2>
+```
+
+> The files are merged from left to right, i.e. the first file is taken as the basis, and subsequent files replace the specified sections.
+
+## Config watcher
+
+You can enable watching of changes in configuration files that will trigger a reload by providing the `--watch-config` flag (disabled by default):
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file> --watch-config
+```
+
+The interval for watching configuration files is configured using the `--watch-config-interval` flag (`1m` by default):
+```shell
+go run ./cmd/seq-ui --config <path-to-config-file> --watch-config --watch-config-interval=30s
+```
+
+> The flag accepts values acceptable to `time.ParseDuration`.
+
 ## Config examples
 
 See config examples in `config` directory:
 - [example](https://github.com/ozontech/seq-ui/tree/main/config/config.example.yaml) - the minimal config
+- [multicluster](https://github.com/ozontech/seq-ui/tree/main/config/config.multicluster.yaml) - the config with multiple envs
 
 ## Server
 

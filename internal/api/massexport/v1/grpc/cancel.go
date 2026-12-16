@@ -16,7 +16,7 @@ func (a *API) Cancel(ctx context.Context, req *massexport.CancelRequest) (*masse
 	defer span.End()
 
 	env := types.GetEnvKey(ctx)
-	svc := a.serviceByEnv[env]
+	svc := a.getSvc(env)
 
 	attributes := []attribute.KeyValue{
 		{

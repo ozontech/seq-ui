@@ -3,30 +3,30 @@ package grpc
 import (
 	"context"
 
-	"github.com/gofrs/uuid"
 	"go.opentelemetry.io/otel/attribute"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
 	"github.com/ozontech/seq-ui/internal/api/grpcutil"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
 )
 
 func (a *API) CancelAsyncSearch(ctx context.Context, req *seqapi.CancelAsyncSearchRequest) (*seqapi.CancelAsyncSearchResponse, error) {
-	if a.asyncSearchesByEnv == nil {
+	env := types.GetEnvKey(ctx)
+	svc := a.getParams(env).asyncSvc
+
+	if svc == nil {
 		return nil, status.Error(codes.Unimplemented, types.ErrAsyncSearchesDisabled.Error())
 	}
 
 	ctx, span := tracing.StartSpan(ctx, "seqapi_v1_cancel_async_search")
 	defer span.End()
 
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
-
-	if _, err := uuid.FromString(req.SearchId); err != nil {
-		return nil, status.Error(codes.InvalidArgument, "invalid search_id")
+	if err := common.CheckUUID(req.SearchId, "search_id"); err != nil {
+		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
 
 	attributes := []attribute.KeyValue{

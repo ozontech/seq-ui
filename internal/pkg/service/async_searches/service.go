@@ -47,32 +47,14 @@ type service struct {
 
 func New(
 	ctx context.Context,
-	cfg *config.AsyncSearch,
-	repo repository.AsyncSearches,
-	seqDBClients map[string]seqdb.Client,
-) map[string]Service {
-	serviceByEnv := make(map[string]Service, max(1, len(cfg.Envs)))
-	if len(cfg.Envs) > 0 {
-		for envName, envOptions := range cfg.Envs {
-			serviceByEnv[envName] = newService(ctx, repo, seqDBClients, envOptions, envName)
-		}
-	} else {
-		serviceByEnv[""] = newService(ctx, repo, seqDBClients, &cfg.Options, "")
-	}
-
-	return serviceByEnv
-}
-
-func newService(
-	ctx context.Context,
-	repo repository.AsyncSearches,
-	seqDBClients map[string]seqdb.Client,
 	cfg *config.AsyncSearchOptions,
+	repo repository.AsyncSearches,
+	seqDB seqdb.Client,
 	env string,
 ) Service {
 	s := &service{
 		repo:  repo,
-		seqDB: seqDBClients[cfg.SeqDBID],
+		seqDB: seqDB,
 		cfg:   cfg,
 		env:   env,
 	}

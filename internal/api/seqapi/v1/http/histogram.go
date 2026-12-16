@@ -67,7 +67,7 @@ func (a *API) serveGetHistogram(w http.ResponseWriter, r *http.Request) {
 	}
 	span.SetAttributes(attributes...)
 
-	params := a.paramsByEnv[env]
+	params := a.getParams(env)
 
 	resp, err := params.client.GetHistogram(ctx, httpReq.toProto())
 	if err != nil {

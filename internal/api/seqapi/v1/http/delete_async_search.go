@@ -8,6 +8,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	"github.com/ozontech/seq-ui/internal/api/httputil"
+	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
 	"github.com/ozontech/seq-ui/tracing"
@@ -25,8 +26,10 @@ import (
 //	@Security	bearer
 func (a *API) serveDeleteAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	wr := httputil.NewWriter(w)
+	env := types.GetEnvKey(r.Context())
+	svc := a.getParams(env).asyncSvc
 
-	if a.asyncSearchesByEnv == nil {
+	if svc == nil {
 		wr.Error(types.ErrAsyncSearchesDisabled, http.StatusBadRequest)
 		return
 	}
@@ -34,11 +37,8 @@ func (a *API) serveDeleteAsyncSearch(w http.ResponseWriter, r *http.Request) {
 	ctx, span := tracing.StartSpan(r.Context(), "seqapi_v1_delete_async_search")
 	defer span.End()
 
-	env := types.GetEnvKey(ctx)
-	svc := a.asyncSearchesByEnv[env]
-
 	searchID := chi.URLParam(r, "id")
-	if err := checkUUID(searchID); err != nil {
+	if err := common.CheckUUID(searchID, "id"); err != nil {
 		wr.Error(err, http.StatusBadRequest)
 		return
 	}

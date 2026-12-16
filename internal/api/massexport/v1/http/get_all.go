@@ -3,6 +3,8 @@ package http
 import (
 	"net/http"
 
+	"go.opentelemetry.io/otel/attribute"
+
 	"github.com/ozontech/seq-ui/internal/api/httputil"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/tracing"
@@ -21,7 +23,14 @@ func (a *API) serveJobs(w http.ResponseWriter, r *http.Request) {
 	defer span.End()
 
 	wr := httputil.NewWriter(w)
-	svc := a.serviceByEnv[types.GetEnvKey(ctx)]
+	env := types.GetEnvKey(ctx)
+	svc := a.getSvc(env)
+
+	attributes := []attribute.KeyValue{}
+	if env != "" {
+		attributes = append(attributes, attribute.String("env", env))
+	}
+	span.SetAttributes(attributes...)
 
 	exports, err := svc.GetAll(ctx)
 	if err != nil {

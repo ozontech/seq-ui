@@ -17,12 +17,12 @@ import (
 const RateLimiterDefaultUser = "_"
 
 var grpcServices = map[string]struct{}{
-	"SeqAPIService":      {},
-	"UserProfileService": {},
-	"DashboardsService":  {},
-	"MassExportService":  {},
-	"ErrorGroupsService": {},
-	"AdminService":       {},
+	seqApiService:      {},
+	userProfileService: {},
+	dashboardsService:  {},
+	massExportService:  {},
+	errorGroupsService: {},
+	adminService:       {},
 }
 
 type rateLimiter interface {

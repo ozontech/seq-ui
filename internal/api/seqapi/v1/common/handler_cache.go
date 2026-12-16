@@ -1,4 +1,4 @@
-package handlercache
+package common
 
 import (
 	"context"
@@ -12,32 +12,32 @@ import (
 	"github.com/ozontech/seq-ui/logger"
 )
 
-type Cache struct {
+type HandlerCache struct {
 	Cache     cache.Cache
 	KeyPrefix string
 	TTL       time.Duration
 }
 
-type Caches struct {
-	Events       *Cache
-	Fields       *Cache
-	LogsLifespan *Cache
+type HandlerCaches struct {
+	Events       *HandlerCache
+	Fields       *HandlerCache
+	LogsLifespan *HandlerCache
 }
 
-func New(env string, cfg config.SeqAPICaches) Caches {
+func NewHandlerCaches(env string, cfg config.SeqAPICaches) HandlerCaches {
 	keyPrefix := "seqapi_"
 	if env != "" {
 		keyPrefix = env + "_" + keyPrefix
 	}
 
-	return Caches{
-		Events:       newCache(cfg.Events, keyPrefix+"event_"),
-		Fields:       newCache(cfg.Fields, keyPrefix+"fields"),
-		LogsLifespan: newCache(cfg.LogsLifespan, keyPrefix+"logs_lifespan"),
+	return HandlerCaches{
+		Events:       newHandlerCache(cfg.Events, keyPrefix+"event_"),
+		Fields:       newHandlerCache(cfg.Fields, keyPrefix+"fields"),
+		LogsLifespan: newHandlerCache(cfg.LogsLifespan, keyPrefix+"logs_lifespan"),
 	}
 }
 
-func newCache(cfg *config.HandlerCache, keyPrefix string) *Cache {
+func newHandlerCache(cfg *config.HandlerCache, keyPrefix string) *HandlerCache {
 	if cfg == nil {
 		return nil
 	}
@@ -47,10 +47,10 @@ func newCache(cfg *config.HandlerCache, keyPrefix string) *Cache {
 		return nil
 	}
 
-	return &Cache{Cache: c, KeyPrefix: keyPrefix, TTL: cfg.TTL}
+	return &HandlerCache{Cache: c, KeyPrefix: keyPrefix, TTL: cfg.TTL}
 }
 
-func (c *Cache) Get(ctx context.Context, key string) (string, bool) {
+func (c *HandlerCache) Get(ctx context.Context, key string) (string, bool) {
 	if c == nil {
 		return "", false
 	}
@@ -66,7 +66,7 @@ func (c *Cache) Get(ctx context.Context, key string) (string, bool) {
 	return value, true
 }
 
-func (c *Cache) Set(ctx context.Context, key, value string) {
+func (c *HandlerCache) Set(ctx context.Context, key, value string) {
 	if c == nil {
 		return
 	}

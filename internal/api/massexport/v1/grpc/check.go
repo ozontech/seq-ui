@@ -20,7 +20,7 @@ func (a *API) Check(ctx context.Context, req *massexport_v1.CheckRequest) (*mass
 	defer span.End()
 
 	env := types.GetEnvKey(ctx)
-	svc := a.serviceByEnv[env]
+	svc := a.getSvc(env)
 
 	attributes := []attribute.KeyValue{
 		{
