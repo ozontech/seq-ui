@@ -14,7 +14,7 @@ services:
     ports:
       - "6379:6379"
   clickhouse:
-    image: clickhouse/clickhouse-server:25.8
+    image: clickhouse/clickhouse-server:26.7
     restart: always
     ports:
       - "8123:8123"
