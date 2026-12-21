@@ -80,7 +80,7 @@ func (a *API) serveFetchAsyncSearchResult(w http.ResponseWriter, r *http.Request
 
 	resp, err := svc.FetchAsyncSearchResult(ctx, httpReq.toProto())
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 	wr.WriteJson(fetchAsyncSearchResultResponseFromProto(resp))

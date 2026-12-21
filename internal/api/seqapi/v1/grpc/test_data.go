@@ -35,7 +35,7 @@ func setupTestAPI(data test.APITestData) *API {
 		asyncSearhesByEnv = nil
 	}
 
-	api := New(context.Background(), &data.Cfg, seqDBClients, nil)
+	api := New(context.Background(), &data.Cfg, seqDBClients, nil, nil)
 
 	for env, svc := range asyncSearhesByEnv {
 		params := api.paramsByEnv[env]

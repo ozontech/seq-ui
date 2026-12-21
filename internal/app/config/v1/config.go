@@ -386,6 +386,15 @@ type SeqDBClient struct {
 	GRPCKeepaliveParams *GRPCKeepaliveParams `yaml:"grpc_keepalive_params"`
 }
 
+type PDP struct {
+	Enabled       bool          `yaml:"enabled"`
+	Addr          string        `yaml:"addr"`
+	Timeout       time.Duration `yaml:"timeout"`
+	ObjectType    string        `yaml:"object_type"`
+	ResourceField string        `yaml:"resource_field"`
+	CacheTTL      time.Duration `yaml:"cache_ttl"`
+}
+
 type Clients struct {
 	SeqDBTimeout        time.Duration        `yaml:"seq_db_timeout"`
 	SeqDBAvgDocSize     int                  `yaml:"seq_db_avg_doc_size"`
@@ -396,6 +405,7 @@ type Clients struct {
 	ProxyClientMode     string               `yaml:"proxy_client_mode"`
 	GRPCKeepaliveParams *GRPCKeepaliveParams `yaml:"grpc_keepalive_params"`
 	SeqDB               []SeqDBClient        `yaml:"seq_db"`
+	PDP                 *PDP                 `yaml:"pdp,omitempty"`
 }
 
 type Handlers struct {

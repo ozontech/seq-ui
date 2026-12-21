@@ -117,7 +117,7 @@ func (a *API) serveExport(w http.ResponseWriter, r *http.Request) {
 
 	err = params.client.Export(ctx, httpReq.toProto(), cw)
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -149,6 +149,7 @@ type exportRequest struct {
 	Format     exportFormat `json:"format" default:"jsonl"`
 	Fields     []string     `json:"fields,omitempty"`
 	Downsample uint32       `json:"downsample"`
+	Resources  []string     `json:"resources,omitempty"`
 } //	@name	seqapi.v1.ExportRequest
 
 func (r exportRequest) toProto() *seqapi.ExportRequest {
@@ -161,6 +162,7 @@ func (r exportRequest) toProto() *seqapi.ExportRequest {
 		Format:     r.Format.toProto(),
 		Fields:     r.Fields,
 		Downsample: r.Downsample,
+		Resources:  r.Resources,
 	}
 }
 

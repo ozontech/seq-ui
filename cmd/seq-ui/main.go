@@ -30,8 +30,10 @@ import (
 	"github.com/ozontech/seq-ui/internal/app/config/watcher"
 	"github.com/ozontech/seq-ui/internal/app/server"
 	"github.com/ozontech/seq-ui/internal/pkg/cache"
+	"github.com/ozontech/seq-ui/internal/pkg/client/pdp"
 	"github.com/ozontech/seq-ui/internal/pkg/client/seqdb"
 	"github.com/ozontech/seq-ui/internal/pkg/repository"
+	accesspolicy "github.com/ozontech/seq-ui/internal/pkg/service/accesspolicy"
 	"github.com/ozontech/seq-ui/internal/pkg/service/admin"
 	"github.com/ozontech/seq-ui/internal/pkg/service/dashboards"
 	"github.com/ozontech/seq-ui/internal/pkg/service/errorgroups"
@@ -147,6 +149,13 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 		logger.Fatal("failed to init seq-db clients", zap.Error(err))
 	}
 
+	policySvc, err := initPolicySvc(ctx, cfg)
+	if err != nil {
+		logger.Fatal("failed to init access policy", zap.Error(err))
+	}
+
+	apiSeqDBClients := wrapSeqDBClients(seqDBClients, policySvc)
+
 	logger.Info("initializing clickhouse clients")
 	chClients, err := initClickHouseClients(ctx, cfg)
 	if err != nil {
@@ -162,7 +171,7 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 	var massExportV1 *massexport_v1.MassExport
 	if cfg.Handlers.MassExport != nil {
 		logger.Info("initializing mass export")
-		massExportSvc, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+		massExportSvc, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients, policySvc)
 		if err != nil {
 			logger.Fatal("failed to init mass export", zap.Error(err))
 		}
@@ -196,7 +205,7 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 	}
 
 	logger.Info("initializing seqapi")
-	seqApiV1 := seqapi_v1.New(ctx, &cfg.Handlers.SeqAPI, seqDBClients, asyncRepo)
+	seqApiV1 := seqapi_v1.New(ctx, &cfg.Handlers.SeqAPI, apiSeqDBClients, asyncRepo, policySvc)
 
 	var errorGroupsV1 *errorgroups_v1.ErrorGroups
 	if cfg.Handlers.ErrorGroups != nil {
@@ -207,6 +216,16 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 
 	if cfgWatcher != nil {
 		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading access policy")
+
+			reloadedPolicySvc, err := initPolicySvc(ctx, cfg)
+			if err != nil {
+				// keep the previous access policy, it is safer than running without one
+				logger.Error("failed to reload access policy", zap.Error(err))
+				reloadedPolicySvc = policySvc
+			}
+			policySvc = reloadedPolicySvc
+
 			logger.Info("start reloading seq-db clients")
 
 			seqDBClients, err := initSeqDBClients(ctx, cfg)
@@ -215,10 +234,10 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 				return
 			}
 
-			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, seqDBClients)
+			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, wrapSeqDBClients(seqDBClients, policySvc), policySvc)
 
 			if massExportV1 != nil && cfg.Handlers.MassExport != nil {
-				svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients)
+				svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients, policySvc)
 				if err != nil {
 					logger.Error("failed to reload mass export", zap.Error(err))
 					return
@@ -229,6 +248,38 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 	}
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)
+}
+
+func initPolicySvc(ctx context.Context, cfg *config.Config) (*accesspolicy.Service, error) {
+	pdpClient, err := initPDPClient(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if pdpClient == nil {
+		return nil, nil
+	}
+
+	logger.Info("pdp authorization is enabled")
+
+	return accesspolicy.New(
+		pdpClient,
+		cfg.Clients.PDP.ObjectType,
+		cfg.Clients.PDP.ResourceField,
+	), nil
+}
+
+// wrapSeqDBClients returns policy-aware clients for the synchronous Seq API.
+// Clients without PDP authorization are returned as is.
+func wrapSeqDBClients(clients map[string]seqdb.Client, policySvc *accesspolicy.Service) map[string]seqdb.Client {
+	if policySvc == nil {
+		return clients
+	}
+
+	wrapped := make(map[string]seqdb.Client, len(clients))
+	for id, client := range clients {
+		wrapped[id] = seqdb.NewPolicyClient(client, policySvc)
+	}
+	return wrapped
 }
 
 func initSeqDBClients(ctx context.Context, cfg *config.Config) (map[string]seqdb.Client, error) {
@@ -276,6 +327,32 @@ func createSeqDBClient(ctx context.Context, id string, cfg *config.SeqDBClient, 
 	}
 
 	return seqdb.NewGRPCClient(ctx, clientParams)
+}
+
+func initPDPClient(ctx context.Context, cfg *config.Config) (pdp.Client, error) {
+	pdpCfg := cfg.Clients.PDP
+	if pdpCfg == nil || !pdpCfg.Enabled {
+		return nil, nil
+	}
+
+	var client pdp.Client
+	client, err := pdp.NewGRPCClient(ctx, pdp.Params{
+		Addr:    pdpCfg.Addr,
+		Timeout: pdpCfg.Timeout,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create pdp client: %w", err)
+	}
+
+	if pdpCfg.Cache != nil {
+		cacheImpl, ok := cache.ByID(pdpCfg.Cache.ID)
+		if !ok {
+			return nil, fmt.Errorf("pdp cache %q not found", pdpCfg.Cache.ID)
+		}
+		client = pdp.NewCachedClient(client, cacheImpl, pdpCfg.Cache.TTL)
+	}
+
+	return client, nil
 }
 
 func initDb(ctx context.Context, cfg *config.DB) (*pgxpool.Pool, error) {

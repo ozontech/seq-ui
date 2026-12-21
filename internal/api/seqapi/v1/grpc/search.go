@@ -8,6 +8,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/ozontech/seq-ui/internal/api/grpcutil"
 	"github.com/ozontech/seq-ui/internal/api/seqapi/v1/common"
 	"github.com/ozontech/seq-ui/internal/app/types"
 	"github.com/ozontech/seq-ui/pkg/seqapi/v1"
@@ -105,7 +106,7 @@ func (a *API) Search(ctx context.Context, req *seqapi.SearchRequest) (*seqapi.Se
 
 	resp, err := params.client.Search(ctx, req)
 	if err != nil {
-		return nil, err
+		return nil, grpcutil.ProcessError(err)
 	}
 
 	if resp.Total > params.options.Limits.MaxSearchTotal {

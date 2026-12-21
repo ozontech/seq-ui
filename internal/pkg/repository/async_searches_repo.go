@@ -21,8 +21,12 @@ func newAsyncSearchesRepository(pool *pool) *asyncSearchesRepository {
 }
 
 func (r *asyncSearchesRepository) SaveAsyncSearch(ctx context.Context, req types.SaveAsyncSearchRequest) error {
-	query, args := "INSERT INTO async_searches (search_id,owner_id,meta,expires_at,env) VALUES ($1,$2,$3,$4,$5)",
-		[]any{req.SearchID, req.OwnerID, req.Meta, req.ExpiresAt, req.Env}
+	resources := req.Resources
+	if resources == nil {
+		resources = []string{}
+	}
+	query, args := "INSERT INTO async_searches (search_id,owner_id,meta,expires_at,env,resources) VALUES ($1,$2,$3,$4,$5,$6)",
+		[]any{req.SearchID, req.OwnerID, req.Meta, req.ExpiresAt, req.Env, resources}
 
 	metricLabels := []string{"async_searches", "INSERT"}
 	_, err := r.exec(ctx, metricLabels, query, args...)
@@ -38,7 +42,7 @@ func (r *asyncSearchesRepository) GetAsyncSearchById(ctx context.Context, req ty
 	as := types.AsyncSearchInfo{}
 
 	query, args := `
-		SELECT s.search_id, s.owner_id, p.user_name, s.meta, s.created_at, s.expires_at
+		SELECT s.search_id, s.owner_id, p.user_name, s.meta, s.resources, s.created_at, s.expires_at
 		FROM async_searches AS s
 		JOIN user_profiles AS p	ON p.id = s.owner_id
 		WHERE s.search_id = $1 AND s.env = $2
@@ -51,6 +55,7 @@ func (r *asyncSearchesRepository) GetAsyncSearchById(ctx context.Context, req ty
 		&as.OwnerID,
 		&as.OwnerName,
 		&as.Meta,
+		&as.Resources,
 		&as.CreatedAt,
 		&as.ExpiresAt,
 	)

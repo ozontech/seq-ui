@@ -7,6 +7,8 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -70,7 +72,12 @@ func TestGetHistogram(t *testing.T) {
 			api := setupTestAPI(seqData)
 			resp, err := api.GetHistogram(context.Background(), tt.req)
 
-			require.Equal(t, tt.clientErr, err)
+			if tt.clientErr != nil {
+				require.Equal(t, codes.Internal, status.Code(err))
+				require.Equal(t, tt.clientErr.Error(), status.Convert(err).Message())
+			} else {
+				require.NoError(t, err)
+			}
 			require.True(t, proto.Equal(tt.want, resp))
 		})
 	}

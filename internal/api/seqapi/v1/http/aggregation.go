@@ -83,7 +83,7 @@ func (a *API) serveGetAggregation(w http.ResponseWriter, r *http.Request) {
 
 	resp, err := params.client.GetAggregation(ctx, httpReq.toProto())
 	if err != nil {
-		wr.Error(err, http.StatusInternalServerError)
+		httputil.ProcessError(wr, err)
 		return
 	}
 
@@ -202,6 +202,7 @@ type getAggregationRequest struct {
 	AggField     string             `json:"aggField"`
 	Aggregations aggregationQueries `json:"aggregations"`
 	Downsample   uint32             `json:"downsample"`
+	Resources    []string           `json:"resources,omitempty"`
 } //	@name	seqapi.v1.GetAggregationRequest
 
 func (r getAggregationRequest) toProto() *seqapi.GetAggregationRequest {
@@ -212,6 +213,7 @@ func (r getAggregationRequest) toProto() *seqapi.GetAggregationRequest {
 		AggField:     r.AggField,
 		Aggregations: r.Aggregations.toProto(),
 		Downsample:   r.Downsample,
+		Resources:    r.Resources,
 	}
 }
 

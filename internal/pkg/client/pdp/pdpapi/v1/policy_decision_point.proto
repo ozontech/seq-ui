@@ -1,0 +1,66 @@
+syntax = "proto3";
+
+package pdpapi.v1;
+
+option go_package = "github.com/ozontech/seq-ui/internal/pkg/client/pdp/pdpapi/v1;pdpapi";
+
+// Policy Decision Point: access checks for protected objects.
+service AccessPolicyService {
+  // Checks whether the user has access to a specific object.
+  rpc CheckAccess(CheckAccessRequest) returns (CheckAccessResponse);
+
+  // Returns the objects accessible to the user.
+  rpc ListAccessibleObjects(ListAccessibleObjectsRequest) returns (ListAccessibleObjectsResponse);
+}
+
+message RequestIdentity {
+  string username = 1;
+  string token = 2;
+}
+
+message AccessObject {
+  string type = 1;
+  string name = 2;
+}
+
+message CheckAccessRequest {
+  RequestIdentity identity = 1;
+  AccessObject object = 2;
+}
+
+message CheckAccessResponse {
+  bool allowed = 1;
+  // Describes what the user is allowed to see within the object. Always set when allowed == true.
+  AccessScope scope = 2;
+  // Reason of the decision.
+  string reason = 3;
+}
+
+message ListAccessibleObjectsRequest {
+  RequestIdentity identity = 1;
+  string type = 2;
+}
+
+message ListAccessibleObjectsResponse {
+  repeated AccessibleObject objects = 1;
+}
+
+message AccessibleObject {
+  string name = 1;
+  AccessScope scope = 2;
+}
+
+// Access scope. Predicates are combined with OR, conditions within a predicate are combined with AND.
+// An empty scope means unrestricted access to the object.
+message AccessScope {
+  repeated Predicate predicates = 1;
+}
+
+message Predicate {
+  repeated ScopeCondition conditions = 1;
+}
+
+message ScopeCondition {
+  string field = 1;
+  string value = 2;
+}
