@@ -18,12 +18,14 @@ func (a *API) GetAccessibleObjectsList(
 		return nil, status.Error(codes.Unauthenticated, err.Error())
 	}
 
-	if !a.policySvc.Enabled() {
+	policySvc := a.getPolicySvc()
+
+	if !policySvc.Enabled() {
 		// PDP authorization is disabled.
 		return &seqapi.GetAccessibleObjectsListResponse{Enabled: false}, nil
 	}
 
-	objects, err := a.policySvc.List(ctx)
+	objects, err := policySvc.List(ctx)
 	if err != nil {
 		// PDP failure must not leak any data.
 		return nil, err

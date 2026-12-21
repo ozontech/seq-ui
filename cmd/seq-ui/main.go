@@ -149,19 +149,9 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 		logger.Fatal("failed to init seq-db clients", zap.Error(err))
 	}
 
-	logger.Info("initializing pdp client")
-	pdpClient, err := initPDPClient(ctx, cfg)
+	policySvc, err := initPolicySvc(ctx, cfg)
 	if err != nil {
-		logger.Fatal("failed to init pdp client", zap.Error(err))
-	}
-	var policySvc *accesspolicy.Service
-	if pdpClient != nil {
-		logger.Info("pdp authorization is enabled")
-		policySvc = accesspolicy.New(
-			pdpClient,
-			cfg.Clients.PDP.ObjectType,
-			cfg.Clients.PDP.ResourceField,
-		)
+		logger.Fatal("failed to init access policy", zap.Error(err))
 	}
 
 	apiSeqDBClients := wrapSeqDBClients(seqDBClients, policySvc)
@@ -226,6 +216,16 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 
 	if cfgWatcher != nil {
 		cfgWatcher.AddOnChange(func(cfg *config.Config) {
+			logger.Info("start reloading access policy")
+
+			reloadedPolicySvc, err := initPolicySvc(ctx, cfg)
+			if err != nil {
+				// keep the previous access policy, it is safer than running without one
+				logger.Error("failed to reload access policy", zap.Error(err))
+				reloadedPolicySvc = policySvc
+			}
+			policySvc = reloadedPolicySvc
+
 			logger.Info("start reloading seq-db clients")
 
 			seqDBClients, err := initSeqDBClients(ctx, cfg)
@@ -234,7 +234,7 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 				return
 			}
 
-			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, wrapSeqDBClients(seqDBClients, policySvc))
+			seqApiV1.Reload(ctx, &cfg.Handlers.SeqAPI, wrapSeqDBClients(seqDBClients, policySvc), policySvc)
 
 			if massExportV1 != nil && cfg.Handlers.MassExport != nil {
 				svcs, err := massexport.New(ctx, cfg.Handlers.MassExport, seqDBClients, policySvc)
@@ -248,6 +248,24 @@ func initApp(ctx context.Context, cfg *config.Config, cfgWatcher *watcher.Config
 	}
 
 	return api.NewRegistrar(adminV1, seqApiV1, userProfileV1, dashboardsV1, massExportV1, errorGroupsV1)
+}
+
+func initPolicySvc(ctx context.Context, cfg *config.Config) (*accesspolicy.Service, error) {
+	pdpClient, err := initPDPClient(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+	if pdpClient == nil {
+		return nil, nil
+	}
+
+	logger.Info("pdp authorization is enabled")
+
+	return accesspolicy.New(
+		pdpClient,
+		cfg.Clients.PDP.ObjectType,
+		cfg.Clients.PDP.ResourceField,
+	), nil
 }
 
 // wrapSeqDBClients returns policy-aware clients for the synchronous Seq API.

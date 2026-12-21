@@ -530,6 +530,8 @@ List of SeqDB client configurations.
 
 Configuration of the PDP (Policy Decision Point) client used to authorize access to logs. When enabled, all log-reading operations are restricted to the resources accessible to the current user, and background results (async searches, mass exports) reflect the resources allowed at creation time. Requires [auth](#auth) to be configured.
 
+The section is reloaded by the [config watcher](#config-watcher). The referenced cache must be configured at startup, caches are not reloaded.
+
 `PDPClient` fields:
 
 + **`enabled`** *`bool`* *`default=false`*

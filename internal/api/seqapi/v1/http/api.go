@@ -34,6 +34,8 @@ type apiParams struct {
 
 	asyncSvc    asyncsearches.Service
 	asyncCancel context.CancelFunc
+
+	policySvc *accesspolicy.Service
 }
 
 type API struct {
@@ -110,6 +112,8 @@ func newAPIParams(
 
 		asyncSvc:    asyncSvc,
 		asyncCancel: asyncCancel,
+
+		policySvc: policySvc,
 	}
 }
 
@@ -144,7 +148,12 @@ func (a *API) Router() chi.Router {
 	return mux
 }
 
-func (a *API) Reload(ctx context.Context, cfg *config.SeqAPI, clients map[string]seqdb.Client) {
+func (a *API) Reload(
+	ctx context.Context,
+	cfg *config.SeqAPI,
+	clients map[string]seqdb.Client,
+	policySvc *accesspolicy.Service,
+) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 
@@ -158,15 +167,24 @@ func (a *API) Reload(ctx context.Context, cfg *config.SeqAPI, clients map[string
 	paramsByEnv := make(map[string]*apiParams, max(1, len(cfg.Envs)))
 	if len(cfg.Envs) > 0 {
 		for envName, envOptions := range cfg.Envs {
-			paramsByEnv[envName] = newAPIParams(ctx, envName, clients, envOptions, a.asyncRepo, a.policySvc)
+			paramsByEnv[envName] = newAPIParams(ctx, envName, clients, envOptions, a.asyncRepo, policySvc)
 		}
 	} else {
-		paramsByEnv[""] = newAPIParams(ctx, "", clients, &cfg.Options, a.asyncRepo, a.policySvc)
+		paramsByEnv[""] = newAPIParams(ctx, "", clients, &cfg.Options, a.asyncRepo, policySvc)
 	}
 
 	a.config = cfg
 	a.paramsByEnv = paramsByEnv
 	a.envsResponse = parseEnvs(cfg)
+	a.policySvc = policySvc
+}
+
+// getPolicySvc returns the policy service for env-independent handlers.
+func (a *API) getPolicySvc() *accesspolicy.Service {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+
+	return a.policySvc
 }
 
 func (a *API) getParams(env string) *apiParams {

@@ -37,7 +37,7 @@ func (a *API) GetEvent(ctx context.Context, req *seqapi.GetEventRequest) (*seqap
 		event := &seqapi.Event{}
 		err := proto.Unmarshal([]byte(cached), event)
 		if err == nil {
-			if err := a.policySvc.AuthorizeEvent(ctx, event); err != nil {
+			if err := params.policySvc.AuthorizeEvent(ctx, event); err != nil {
 				return nil, grpcutil.ProcessError(err)
 			}
 			if params.masker != nil {
@@ -53,7 +53,7 @@ func (a *API) GetEvent(ctx context.Context, req *seqapi.GetEventRequest) (*seqap
 		return nil, err
 	}
 
-	if err := a.policySvc.AuthorizeEvent(ctx, resp.GetEvent()); err != nil {
+	if err := params.policySvc.AuthorizeEvent(ctx, resp.GetEvent()); err != nil {
 		return nil, grpcutil.ProcessError(err)
 	}
 

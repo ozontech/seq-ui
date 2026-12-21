@@ -448,7 +448,7 @@ func TestGetEventWithPolicy(t *testing.T) {
 			Return(&pdpapi.CheckAccessResponse{Allowed: false}, nil).Times(1)
 
 		s := setupTestAPI(test.APITestData{})
-		s.policySvc = accesspolicy.New(pdpClient, "database", "database")
+		s.paramsByEnv[""].policySvc = accesspolicy.New(pdpClient, "database", "database")
 		configureEventCache(t, s, cacheMock)
 
 		ctx := types.SetUserKey(context.Background(), "john")
@@ -474,7 +474,7 @@ func TestGetEventWithPolicy(t *testing.T) {
 		seqData := test.APITestData{}
 		seqData.Mocks.SeqDB = seqDB
 		s := setupTestAPI(seqData)
-		s.policySvc = accesspolicy.New(pdpClient, "database", "database")
+		s.paramsByEnv[""].policySvc = accesspolicy.New(pdpClient, "database", "database")
 		configureEventCache(t, s, cacheMock)
 
 		ctx := types.SetUserKey(context.Background(), "john")

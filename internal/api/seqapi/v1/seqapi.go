@@ -39,7 +39,12 @@ func (s *SeqAPI) HTTPRouter() chi.Router {
 	return s.httpAPI.Router()
 }
 
-func (s *SeqAPI) Reload(ctx context.Context, cfg *config.SeqAPI, clients map[string]seqdb.Client) {
-	s.grpcAPI.Reload(ctx, cfg, clients)
-	s.httpAPI.Reload(ctx, cfg, clients)
+func (s *SeqAPI) Reload(
+	ctx context.Context,
+	cfg *config.SeqAPI,
+	clients map[string]seqdb.Client,
+	policySvc *accesspolicy.Service,
+) {
+	s.grpcAPI.Reload(ctx, cfg, clients, policySvc)
+	s.httpAPI.Reload(ctx, cfg, clients, policySvc)
 }

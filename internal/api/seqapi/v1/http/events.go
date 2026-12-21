@@ -51,7 +51,7 @@ func (a *API) serveGetEvent(w http.ResponseWriter, r *http.Request) {
 		e := &seqapi.Event{}
 		err := proto.Unmarshal([]byte(cached), e)
 		if err == nil {
-			if err := a.policySvc.AuthorizeEvent(ctx, e); err != nil {
+			if err := params.policySvc.AuthorizeEvent(ctx, e); err != nil {
 				httputil.ProcessError(wr, err)
 				return
 			}
@@ -70,7 +70,7 @@ func (a *API) serveGetEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := a.policySvc.AuthorizeEvent(ctx, resp.GetEvent()); err != nil {
+	if err := params.policySvc.AuthorizeEvent(ctx, resp.GetEvent()); err != nil {
 		httputil.ProcessError(wr, err)
 		return
 	}

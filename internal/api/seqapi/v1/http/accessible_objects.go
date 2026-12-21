@@ -28,13 +28,15 @@ func (a *API) serveGetAccessibleObjects(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if !a.policySvc.Enabled() {
+	policySvc := a.getPolicySvc()
+
+	if !policySvc.Enabled() {
 		// PDP authorization is disabled.
 		wr.WriteJson(getAccessibleObjectsResponse{Enabled: false})
 		return
 	}
 
-	objects, err := a.policySvc.List(ctx)
+	objects, err := policySvc.List(ctx)
 	if err != nil {
 		// PDP failure must not leak any data.
 		httputil.ProcessError(wr, err)
